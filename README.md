@@ -41,6 +41,9 @@ Cada servicio es dueño de su base: ninguno lee las tablas de otro. Cuando neces
    Orden recomendado: `ms-usuarios`, `ms-contenido`, `ms-progreso` y al final `api-gateway`.
 3. Comprobar: <http://localhost:8080/actuator/health> y, con un token, `GET http://localhost:8080/api/puntos`.
 
+Atajo: `.\demo\iniciar-todo.ps1` hace los pasos 1 y 2, y `.\demo\demo-en-vivo.ps1` recorre el sistema paso a paso
+(registro, roles, escaneos, ranking, RN-30). Guía completa para la defensa: [`demo/GUIA-DEMO.md`](demo/GUIA-DEMO.md).
+
 `ms-contenido` llena su base la primera vez con los mismos 16 puntos y 17 cápsulas de `DatosPrueba.kt`
 (mismos UUID), así lo que el teléfono tiene en Room calza con el servidor.
 
@@ -55,6 +58,7 @@ con MockMvc, incluidos los 401 y 403:
 
 | Servicio | Pruebas |
 | --- | --- |
+| api-gateway | 3 (`ServicioCaidoFiltroTest`: 503 si un servicio no responde, EXC-06) |
 | ms-usuarios | 22 (`CuentaServiceTest`, `UsuariosApiTest`) |
 | ms-contenido | 29 (`PuntoServiceTest`, `CapsulaServiceTest`, `ContenidoApiTest`) |
 | ms-progreso | 24 (`EscaneoServiceTest`, `ReglasProgresoTest`, `ProgresoApiTest`) |
