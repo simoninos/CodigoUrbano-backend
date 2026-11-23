@@ -1,11 +1,11 @@
 # Backend de Aprendo IA Jugando en Santiago
 
 Backend propio de la app (BKD-01 a BKD-07 del ERS): tres microservicios en **Spring Boot 4.2** con **Java 21**,
-un **API Gateway** y una base **MySQL 8.4** en Docker.
+un **API Gateway** y una base **MySQL 8.4**. Todo corre en **Docker**: un contenedor por servicio.
 
 ```
 App Android (Retrofit)
-        │  http://10.0.2.2:8080 (emulador) · adb reverse tcp:8080 tcp:8080 (teléfono)
+        │  http://IP-del-computador:8080 (teléfono en el punto de acceso) · http://10.0.2.2:8080 (emulador)
         ▼
   api-gateway :8080 ──┬──▶ ms-usuarios  :8081 ──▶ MySQL triskeledu_usuarios
                       ├──▶ ms-contenido :8082 ──▶ MySQL triskeledu_contenido
@@ -24,25 +24,36 @@ Cada servicio es dueño de su base: ninguno lee las tablas de otro. Cuando neces
 
 ## Requisitos
 
-- **JDK 21** (`JAVA_HOME` apuntando a él). Maven no hace falta: cada proyecto trae `mvnw`.
-- **Docker Desktop** encendido, para MySQL.
+- **Docker Desktop** encendido. Con eso basta para ejecutar todo: cada imagen compila su servicio con Maven y Java 21.
+- **JDK 21** solo para correr las pruebas fuera de Docker (`mvnw.cmd test`). Maven no hace falta: cada proyecto trae `mvnw`.
 
 ## Cómo ejecutar
 
-1. Base de datos (una vez por sesión):
-   ```
-   docker compose up -d
-   ```
-   La primera vez crea las tres bases (`mysql/init.sql`). Para empezar de cero: `docker compose down -v`.
-2. Cada servicio en su propia terminal, desde su carpeta:
-   ```
-   mvnw.cmd spring-boot:run
-   ```
-   Orden recomendado: `ms-usuarios`, `ms-contenido`, `ms-progreso` y al final `api-gateway`.
-3. Comprobar: <http://localhost:8080/actuator/health> y, con un token, `GET http://localhost:8080/api/puntos`.
+```
+docker compose up -d --build
+```
 
-Atajo: `.\demo\iniciar-todo.ps1` hace los pasos 1 y 2, y `.\demo\demo-en-vivo.ps1` recorre el sistema paso a paso
-(registro, roles, escaneos, ranking, RN-30). Guía completa para la defensa: [`demo/GUIA-DEMO.md`](demo/GUIA-DEMO.md).
+| Contenedor | Imagen | Puerto hacia fuera |
+| --- | --- | --- |
+| `triskeledu-mysql` | `mysql:8.4` | 3306, solo en este computador (127.0.0.1) |
+| `triskeledu-ms-usuarios` | `ms-usuarios/Dockerfile` | — |
+| `triskeledu-ms-contenido` | `ms-contenido/Dockerfile` | — |
+| `triskeledu-ms-progreso` | `ms-progreso/Dockerfile` | — |
+| `triskeledu-gateway` | `api-gateway/Dockerfile` | **8080**, en todas las redes (el teléfono entra por aquí) |
+
+Cada `Dockerfile` tiene dos etapas: `maven:3.9-eclipse-temurin-21` compila el `.jar` y `eclipse-temurin:21-jre`
+lo ejecuta. Dentro de la red de Docker los servicios se encuentran por su nombre (`http://ms-contenido:8082`);
+desde fuera solo se ve el gateway. `docker-compose.yml` espera a que MySQL y los tres servicios estén sanos antes
+de abrir el gateway. La primera vez se crean las tres bases (`mysql/init.sql`). Para empezar de cero: `docker compose down -v`.
+
+Comprobar: <http://localhost:8080/actuator/health> y, con un token, `GET http://localhost:8080/api/puntos`.
+
+Atajo: `.\demo\iniciar-todo.ps1` enciende todo, espera a que responda y muestra la IP que hay que escribir en la app;
+`.\demo\demo-en-vivo.ps1` recorre el sistema paso a paso (registro, roles, escaneos, ranking, RN-30).
+Guía completa para la defensa, con el celular como punto de acceso: [`demo/GUIA-DEMO.md`](demo/GUIA-DEMO.md).
+
+Para desarrollar un servicio sin Docker: `docker compose up -d mysql` y, en su carpeta, `mvnw.cmd spring-boot:run`
+(con los otros servicios en Docker, apaga antes el contenedor del que vas a correr: `docker compose stop ms-progreso`).
 
 `ms-contenido` llena su base la primera vez con los mismos 16 puntos y 17 cápsulas de `DatosPrueba.kt`
 (mismos UUID), así lo que el teléfono tiene en Room calza con el servidor.

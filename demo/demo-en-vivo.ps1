@@ -1,5 +1,5 @@
 ﻿# Demostración en vivo del backend (BKD-01 a BKD-07). Todo pasa por el API Gateway (puerto 8080).
-# Requisito: docker compose up -d y los cuatro servicios encendidos (ver README).
+# Requisito: el backend encendido en Docker (.\demo\iniciar-todo.ps1).
 #   .\demo-en-vivo.ps1             pausa entre pasos (para la defensa)
 #   .\demo-en-vivo.ps1 -SinPausa   corre todo seguido (para comprobar)
 param([switch]$SinPausa, [string]$Gateway = 'http://localhost:8080')

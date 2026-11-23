@@ -1,17 +1,36 @@
-# MySQL para los tres microservicios (BKD-01). Un solo servidor con una base por servicio:
-# cada microservicio es dueño de sus tablas y no lee las de los demás.
-# Iniciar:  docker compose up -d      Detener: docker compose down      Borrar los datos: docker compose down -v
+# Todo el backend en Docker: MySQL, los tres microservicios y el API Gateway.
+#   Encender:  docker compose up -d --build     (o .\demo\iniciar-todo.ps1, que además espera a que respondan)
+#   Apagar:    docker compose stop               Borrar los datos: docker compose down -v
+#
+# Hacia fuera solo se publica el gateway (8080): la app no conoce a los microservicios. Dentro de la red de
+# Docker cada servicio se encuentra por su nombre (http://ms-contenido:8082). MySQL se publica solo en este
+# computador (127.0.0.1) para revisarlo con un cliente; el teléfono no puede llegar a él.
+x-servicio: &servicio
+  restart: unless-stopped
+  environment: &entorno
+    DB_USUARIO: ${DB_USUARIO:-triskeledu}
+    DB_CLAVE: ${DB_CLAVE:-triskeledu}
+    # BKD-05: la misma clave en los tres servicios (ms-usuarios firma el token, los otros lo verifican)
+    JWT_SECRETO: ${JWT_SECRETO:-clave-de-desarrollo-triskeledu-cambiar-en-produccion}
+    USUARIOS_URL: http://ms-usuarios:8081
+    CONTENIDO_URL: http://ms-contenido:8082
+    PROGRESO_URL: http://ms-progreso:8083
+  depends_on:
+    mysql:
+      condition: service_healthy
+
 services:
   mysql:
     image: mysql:8.4
     container_name: triskeledu-mysql
+    restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root-desarrollo}
       MYSQL_USER: ${DB_USUARIO:-triskeledu}
       MYSQL_PASSWORD: ${DB_CLAVE:-triskeledu}
       TZ: America/Santiago
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     volumes:
       - datos-mysql:/var/lib/mysql
       # se ejecuta solo la primera vez, cuando el volumen está vacío
@@ -21,6 +40,68 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  ms-usuarios:
+    <<: *servicio
+    build: ./ms-usuarios
+    container_name: triskeledu-ms-usuarios
+    environment:
+      <<: *entorno
+      DB_URL: jdbc:mysql://mysql:3306/triskeledu_usuarios?createDatabaseIfNotExist=true&serverTimezone=UTC
+    healthcheck: &salud
+      # la imagen no trae curl: se pregunta /actuator/health con bash
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health HTTP/1.0\r\n\r\n\" >&3 && grep -q UP <&3'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+  ms-contenido:
+    <<: *servicio
+    build: ./ms-contenido
+    container_name: triskeledu-ms-contenido
+    environment:
+      <<: *entorno
+      DB_URL: jdbc:mysql://mysql:3306/triskeledu_contenido?createDatabaseIfNotExist=true&serverTimezone=UTC
+    healthcheck:
+      <<: *salud
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8082 && printf \"GET /actuator/health HTTP/1.0\r\n\r\n\" >&3 && grep -q UP <&3'"]
+
+  ms-progreso:
+    <<: *servicio
+    build: ./ms-progreso
+    container_name: triskeledu-ms-progreso
+    environment:
+      <<: *entorno
+      DB_URL: jdbc:mysql://mysql:3306/triskeledu_progreso?createDatabaseIfNotExist=true&serverTimezone=UTC
+    healthcheck:
+      <<: *salud
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8083 && printf \"GET /actuator/health HTTP/1.0\r\n\r\n\" >&3 && grep -q UP <&3'"]
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: triskeledu-gateway
+    restart: unless-stopped
+    environment:
+      USUARIOS_URL: http://ms-usuarios:8081
+      CONTENIDO_URL: http://ms-contenido:8082
+      PROGRESO_URL: http://ms-progreso:8083
+    # 0.0.0.0: el teléfono conectado a la misma red (su punto de acceso) llega al gateway por la IP del computador
+    ports:
+      - "0.0.0.0:8080:8080"
+    depends_on:
+      ms-usuarios:
+        condition: service_healthy
+      ms-contenido:
+        condition: service_healthy
+      ms-progreso:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\n\r\n\" >&3 && grep -q UP <&3'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
 
 volumes:
   datos-mysql:

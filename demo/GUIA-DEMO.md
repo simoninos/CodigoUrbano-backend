@@ -5,10 +5,10 @@ Todo se ejecuta desde la raíz del backend, en PowerShell.
 ## Antes (una vez)
 
 - **Docker Desktop** abierto (la ballena quieta en la barra de tareas).
-- **JDK 21** instalado. Si `JAVA_HOME` no está definido, los scripts usan `C:\Program Files\Java\jdk-21`.
+- **JDK 21** solo para correr las pruebas (sección 1). Para encender el backend basta Docker: compila dentro de los contenedores.
 - Si PowerShell no deja ejecutar scripts: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (una sola vez).
 - Ensaya la demo completa al menos una vez antes de la defensa: la primera vez Maven descarga dependencias y tarda
-  varios minutos; las siguientes, menos de un minuto.
+  varios minutos (construye las imágenes); las siguientes, menos de un minuto.
 
 ## 1. Pruebas automáticas (BKD-07)
 
@@ -25,14 +25,41 @@ Sin Docker. En cada carpeta (`api-gateway`, `ms-usuarios`, `ms-contenido`, `ms-p
 | ms-contenido | 29 |
 | ms-progreso | 24 |
 
-## 2. Encender todo
+## 2. Encender todo (Docker)
 
 ```
 .\demo\iniciar-todo.ps1
 ```
 
-Levanta MySQL en Docker y abre **una ventana por servicio**, con su log. Termina cuando los cuatro responden.
-Deja las ventanas a la vista: durante la demo se ve en cada una qué servicio atiende cada petición.
+Levanta **los cinco contenedores**: MySQL, `ms-usuarios`, `ms-contenido`, `ms-progreso` y `api-gateway`.
+La primera vez construye las imágenes (Maven con Java 21 compila cada servicio dentro de Docker) y tarda varios minutos.
+Termina cuando los cinco están sanos y muestra **las IP de este computador**.
+
+Para partir con la base limpia (solo los datos de prueba): `.\demo\iniciar-todo.ps1 -DesdeCero`.
+
+Ver qué pasa en un servicio durante la demo (una ventana por servicio):
+
+```
+docker compose logs -f ms-progreso
+```
+
+## 2b. El celular como punto de acceso (la app en un teléfono real)
+
+1. En el celular, activa el **punto de acceso** (zona Wi-Fi portátil).
+2. Conecta el computador a esa red Wi-Fi.
+3. Ejecuta `.\demo\iniciar-todo.ps1` (o, si ya estaba encendido, `ipconfig`). Anota la IP del adaptador **Wi-Fi**,
+   por ejemplo `192.168.43.10` o `10.x.x.x`. El celular la asigna, así que puede cambiar cada vez.
+4. En la app, en **Iniciar sesión**, toca **"Servidor: …"** (abajo), escribe esa IP y toca **Guardar y probar**.
+   Debe decir **"Guardado. El servidor responde"**. Sin puerto se usa el 8080.
+5. Inicia sesión normalmente.
+
+Si dice "no responde":
+- El computador tiene que estar conectado a la red del celular, no a otra Wi-Fi.
+- En el navegador del celular abre `http://IP:8080/actuator/health`; debe mostrar `{"status":"UP"}`.
+- El firewall de Windows ya deja entrar a Docker Desktop. Si aun así no responde, en PowerShell **como administrador**:
+  `New-NetFirewallRule -DisplayName "Triskeledu gateway 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow`
+
+Solo el gateway (8080) queda abierto hacia la red: los microservicios y MySQL no son accesibles desde el celular.
 
 ## 3. La demostración
 
@@ -83,7 +110,7 @@ Lo que conviene mostrar: la clave guardada empieza con `$2a$10$`. Es un hash BCr
 
 ## 5. Qué pasa si un servicio se cae (EXC-06)
 
-1. Cierra la ventana de **ms-progreso**.
+1. Apaga **ms-progreso**: `docker compose stop ms-progreso`
 2. Pide el ranking:
    ```
    $t = (Invoke-RestMethod -Method Post http://localhost:8080/api/auth/login -ContentType 'application/json' -Body '{"correo":"admin@ejemplo.cl","clave":"Demo1234"}').token
@@ -92,11 +119,10 @@ Lo que conviene mostrar: la clave guardada empieza con `$2a$10$`. Es un hash BCr
    → **503** `"El servicio no está disponible; intenta más tarde"`. El gateway responde por el servicio caído.
 3. Borrar un punto también da **503**: ms-contenido no borra si no puede comprobar los escaneos.
 4. Los demás siguen funcionando: `curl.exe http://localhost:8080/api/puntos -H "Authorization: Bearer $t"` → 200.
-5. Vuelve a encenderlo: en la carpeta de ms-progreso, `.\mvnw.cmd spring-boot:run`.
+5. En la app: el ranking se muestra con lo que hay en el teléfono, y la sincronización queda pendiente hasta que vuelva.
+6. Vuelve a encenderlo: `docker compose start ms-progreso` (en unos 20 segundos responde de nuevo).
 
 ## 6. Apagar
-
-Cierra las cuatro ventanas y luego:
 
 ```
 docker compose stop      # conserva los datos
@@ -108,8 +134,9 @@ docker compose down -v   # borra la base; la próxima vez parte con los datos de
 | Síntoma | Solución |
 | --- | --- |
 | `docker compose falló` | Abre Docker Desktop y espera a que diga "running" |
-| Una ventana dice `Port 808x was already in use` | Quedó un servicio encendido: ciérralo, o reinicia el computador |
-| `JAVA_HOME` o `mvnw` no encontrado | Revisa que el JDK 21 esté en `C:\Program Files\Java\jdk-21` |
+| `port is already allocated` (8080 o 3306) | Hay otro programa usando el puerto: ciérralo (por ejemplo, un servicio iniciado con `mvnw spring-boot:run`) |
+| Un contenedor no queda `healthy` | Mira su log: `docker compose logs ms-usuarios` |
+| La app en el celular no conecta | Sección 2b |
 | El paso 10 no da `LEJOS` | La base tiene datos viejos de otra versión: `docker compose down -v` y enciende de nuevo |
 
 ## Usuarios de prueba
