@@ -1,0 +1,114 @@
+{
+  "usuarios": [
+    {
+      "id": "161ab0d1-c8a3-5449-9ac4-843a6b73d9bc",
+      "username": "usuaria_nueva",
+      "correo": "usuaria.nueva@ejemplo.cl",
+      "rol": "CLIENTE",
+      "terminosVersion": "1.0",
+      "terminosAceptadosEn": 1790866800000,
+      "creadoEn": 1790866800000,
+      "solicitudCreador": null,
+      "solicitadoEn": null
+    },
+    {
+      "id": "3396dbb4-e1ca-5d63-94e3-24960c2388f0",
+      "username": "explorador_demo",
+      "correo": "explorador.demo@ejemplo.cl",
+      "rol": "CLIENTE",
+      "terminosVersion": "1.0",
+      "terminosAceptadosEn": 1790866800000,
+      "creadoEn": 1790866800000,
+      "solicitudCreador": null,
+      "solicitadoEn": null
+    },
+    {
+      "id": "0b649aaf-8a45-5034-88ad-d6afaa6a408f",
+      "username": "camila_explora",
+      "correo": "camila.explora@ejemplo.cl",
+      "rol": "CLIENTE",
+      "terminosVersion": "1.0",
+      "terminosAceptadosEn": 1790866800000,
+      "creadoEn": 1790866800000,
+      "solicitudCreador": null,
+      "solicitadoEn": null
+    },
+    {
+      "id": "b7dc5930-5783-5b18-bc33-0522a4babdae",
+      "username": "tomas_ruta",
+      "correo": "tomas.ruta@ejemplo.cl",
+      "rol": "CLIENTE",
+      "terminosVersion": "1.0",
+      "terminosAceptadosEn": 1790866800000,
+      "creadoEn": 1790866800000,
+      "solicitudCreador": null,
+      "solicitadoEn": null
+    },
+    {
+      "id": "3da6e8de-43cb-54c7-bf54-934bf4e5bc2d",
+      "username": "contenido_ia",
+      "correo": "contenido@ejemplo.cl",
+      "rol": "CREADOR",
+      "terminosVersion": "1.0",
+      "terminosAceptadosEn": 1790866800000,
+      "creadoEn": 1790866800000,
+      "solicitudCreador": null,
+      "solicitadoEn": null
+    },
+    {
+      "id": "6ff3eafc-05b8-58da-8c31-2670817e76ba",
+      "username": "guardian_demo",
+      "correo": "guardian.demo@ejemplo.cl",
+      "rol": "CLIENTE",
+      "terminosVersion": "1.0",
+      "terminosAceptadosEn": 1790866800000,
+      "creadoEn": 1790866800000,
+      "solicitudCreador": null,
+      "solicitadoEn": null
+    },
+    {
+      "id": "5759134f-d1d2-50d7-94d9-4356358c7b78",
+      "username": "sabio_demo",
+      "correo": "sabio.demo@ejemplo.cl",
+      "rol": "CLIENTE",
+      "terminosVersion": "1.0",
+      "terminosAceptadosEn": 1790866800000,
+      "creadoEn": 1790866800000,
+      "solicitudCreador": null,
+      "solicitadoEn": null
+    },
+    {
+      "id": "278657b1-458e-516b-9a00-3aaf31038f8a",
+      "username": "maestro_demo",
+      "correo": "maestro.demo@ejemplo.cl",
+      "rol": "CLIENTE",
+      "terminosVersion": "1.0",
+      "terminosAceptadosEn": 1790866800000,
+      "creadoEn": 1790866800000,
+      "solicitudCreador": null,
+      "solicitadoEn": null
+    },
+    {
+      "id": "2d45eab4-290c-50cf-8f1c-d0c92ceced6d",
+      "username": "admin_triskel",
+      "correo": "admin@ejemplo.cl",
+      "rol": "ADMINISTRADOR",
+      "terminosVersion": "1.0",
+      "terminosAceptadosEn": 1790866800000,
+      "creadoEn": 1790866800000,
+      "solicitudCreador": null,
+      "solicitadoEn": null
+    },
+    {
+      "id": "a359dd22-2a9c-5d55-b44f-6636972a25ca",
+      "username": "pendiente_demo",
+      "correo": "pendiente.demo@ejemplo.cl",
+      "rol": "CLIENTE",
+      "terminosVersion": "1.0",
+      "terminosAceptadosEn": 1790866800000,
+      "creadoEn": 1790866800000,
+      "solicitudCreador": "PENDIENTE",
+      "solicitadoEn": 1790866800000
+    }
+  ]
+}
