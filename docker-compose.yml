@@ -1,0 +1,26 @@
+# MySQL para los tres microservicios (BKD-01). Un solo servidor con una base por servicio:
+# cada microservicio es dueño de sus tablas y no lee las de los demás.
+# Iniciar:  docker compose up -d      Detener: docker compose down      Borrar los datos: docker compose down -v
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: triskeledu-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root-desarrollo}
+      MYSQL_USER: ${DB_USUARIO:-triskeledu}
+      MYSQL_PASSWORD: ${DB_CLAVE:-triskeledu}
+      TZ: America/Santiago
+    ports:
+      - "3306:3306"
+    volumes:
+      - datos-mysql:/var/lib/mysql
+      # se ejecuta solo la primera vez, cuando el volumen está vacío
+      - ./mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  datos-mysql:

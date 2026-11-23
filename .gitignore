@@ -1,0 +1,18 @@
+# Compilación de Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# Variables de entorno locales (claves reales)
+.env
+
+# Sistema
+.DS_Store
+Thumbs.db
