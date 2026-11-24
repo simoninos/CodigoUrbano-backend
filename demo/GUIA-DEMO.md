@@ -5,18 +5,22 @@ Todo se ejecuta desde la raíz del backend, en PowerShell.
 ## Antes (una vez)
 
 - **Docker Desktop** abierto (la ballena quieta en la barra de tareas).
-- **JDK 21** solo para correr las pruebas (sección 1). Para encender el backend basta Docker: compila dentro de los contenedores.
+- **Nada más.** No hace falta Java ni Maven en el computador: todo se compila, se prueba y se ejecuta dentro de Docker,
+  con versiones fijas (Maven 3.9.16, Java 21.0.12, MySQL 8.4.9), iguales en cualquier equipo.
 - Si PowerShell no deja ejecutar scripts: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (una sola vez).
 - Ensaya la demo completa al menos una vez antes de la defensa: la primera vez Maven descarga dependencias y tarda
   varios minutos (construye las imágenes); las siguientes, menos de un minuto.
 
 ## 1. Pruebas automáticas (BKD-07)
 
-Sin Docker. En cada carpeta (`api-gateway`, `ms-usuarios`, `ms-contenido`, `ms-progreso`):
+Dentro de Docker, con el mismo Maven y Java de las imágenes (base H2 en memoria, no necesita MySQL encendido):
 
 ```
-.\mvnw.cmd test
+.\demo\probar-todo.ps1
 ```
+
+Termina con "Todas las pruebas pasaron: 78 en los cuatro servicios". Si se tiene el JDK 21 instalado, también
+sirve `.\mvnw.cmd test` en cada carpeta.
 
 | Servicio | Pruebas |
 | --- | --- |

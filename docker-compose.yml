@@ -21,7 +21,8 @@ x-servicio: &servicio
 
 services:
   mysql:
-    image: mysql:8.4
+    # versión exacta (8.4.9) y digest: la misma base en cualquier computador
+    image: mysql:8.4.9@sha256:c36050afdca850f23cef85703f84c7531a5ae155a11b5ee1c60acb09937c4084
     container_name: triskeledu-mysql
     restart: unless-stopped
     environment:

@@ -24,8 +24,14 @@ Cada servicio es dueño de su base: ninguno lee las tablas de otro. Cuando neces
 
 ## Requisitos
 
-- **Docker Desktop** encendido. Con eso basta para ejecutar todo: cada imagen compila su servicio con Maven y Java 21.
-- **JDK 21** solo para correr las pruebas fuera de Docker (`mvnw.cmd test`). Maven no hace falta: cada proyecto trae `mvnw`.
+- **Docker Desktop** encendido. Con eso basta para compilar, probar y ejecutar todo: no hace falta Java ni Maven en el
+  computador. Las imágenes están fijadas por versión y digest (`@sha256`), así el resultado es el mismo en cualquier equipo:
+
+  | Imagen | Para qué |
+  | --- | --- |
+  | `maven:3.9.16-eclipse-temurin-21` | Compilar y probar (Maven 3.9.16, JDK 21.0.12) |
+  | `eclipse-temurin:21.0.12.1_1-jre` | Ejecutar cada servicio (solo Java 21.0.12) |
+  | `mysql:8.4.9` | Base de datos |
 
 ## Cómo ejecutar
 
@@ -61,10 +67,13 @@ Para desarrollar un servicio sin Docker: `docker compose up -d mysql` y, en su c
 ## Pruebas (BKD-07)
 
 ```
-mvnw.cmd test
+.\demo\probar-todo.ps1
 ```
 
-Usan H2 en memoria: no necesitan Docker. Cada servicio prueba sus reglas de negocio con Mockito y la API completa
+Corre las pruebas de los cuatro servicios dentro de Docker, con Maven 3.9.16 y Java 21.0.12: no hace falta
+tenerlos instalados. Usan H2 en memoria, sin MySQL. Con el JDK 21 instalado también sirve `mvnw.cmd test` en cada carpeta.
+
+Cada servicio prueba sus reglas de negocio con Mockito y la API completa
 con MockMvc, incluidos los 401 y 403:
 
 | Servicio | Pruebas |
