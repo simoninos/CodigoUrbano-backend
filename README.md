@@ -33,48 +33,94 @@ Cada servicio es dueño de su base: ninguno lee las tablas de otro. Cuando neces
   | `eclipse-temurin:21.0.12.1_1-jre` | Ejecutar cada servicio (solo Java 21.0.12) |
   | `mysql:8.4.9` | Base de datos |
 
-## Cómo ejecutar
+## Cómo levantar los servicios
 
+Todos los comandos se ejecutan en PowerShell, en esta carpeta (`Backend`, donde está `docker-compose.yml`).
+
+**1. Abrir Docker Desktop** y esperar a que diga *Engine running*.
+
+**2. Encender todo**, de una de estas dos formas:
+
+```powershell
+.\demo\iniciar-todo.ps1              # recomendado: construye, enciende, espera y muestra la IP
+.\demo\iniciar-todo.ps1 -DesdeCero   # igual, pero borra la base y vuelve a los datos de prueba
 ```
-docker compose up -d --build
+
+```powershell
+docker compose up -d --build        # lo mismo a mano
+```
+
+La primera vez tarda unos minutos, porque descarga las imágenes y las dependencias de Maven. Después solo se
+reconstruye lo que cambió. `docker-compose.yml` espera a que MySQL y los tres servicios estén sanos antes de abrir
+el gateway. La primera vez también se crean las tres bases (`mysql/init.sql`) y se cargan los datos de prueba.
+
+**3. Comprobar que está todo arriba:**
+
+```powershell
+docker compose ps                                   # los 5 contenedores deben decir (healthy)
+Invoke-RestMethod http://localhost:8080/actuator/health   # status: UP
 ```
 
 | Contenedor | Imagen | Puerto hacia fuera |
 | --- | --- | --- |
-| `triskeledu-mysql` | `mysql:8.4` | 3306, solo en este computador (127.0.0.1) |
+| `triskeledu-mysql` | `mysql:8.4.9` | 3306, solo en este computador (127.0.0.1) |
 | `triskeledu-ms-usuarios` | `ms-usuarios/Dockerfile` | — |
 | `triskeledu-ms-contenido` | `ms-contenido/Dockerfile` | — |
 | `triskeledu-ms-progreso` | `ms-progreso/Dockerfile` | — |
 | `triskeledu-gateway` | `api-gateway/Dockerfile` | **8080**, en todas las redes (el teléfono entra por aquí) |
 
-Cada `Dockerfile` tiene dos etapas: `maven:3.9-eclipse-temurin-21` compila el `.jar` y `eclipse-temurin:21-jre`
-lo ejecuta. Dentro de la red de Docker los servicios se encuentran por su nombre (`http://ms-contenido:8082`);
-desde fuera solo se ve el gateway. `docker-compose.yml` espera a que MySQL y los tres servicios estén sanos antes
-de abrir el gateway. La primera vez se crean las tres bases (`mysql/init.sql`). Para empezar de cero: `docker compose down -v`.
+Dentro de la red de Docker los servicios se encuentran por su nombre (`http://ms-contenido:8082`), y desde fuera
+solo se ve el gateway.
 
-Comprobar: <http://localhost:8080/actuator/health> y, con un token, `GET http://localhost:8080/api/puntos`.
+**4. Conectar la app.** En el emulador, la app ya apunta a `http://10.0.2.2:8080`. En un teléfono, escribe la IP
+que muestra `iniciar-todo.ps1` (o la de `ipconfig`) en la opción **Servidor** de la app. La guía con el celular como
+punto de acceso está en [`demo/GUIA-DEMO.md`](demo/GUIA-DEMO.md).
 
-Atajo: `.\demo\iniciar-todo.ps1` enciende todo, espera a que responda y muestra la IP que hay que escribir en la app;
-`.\demo\demo-en-vivo.ps1` recorre el sistema paso a paso (registro, roles, escaneos, ranking, RN-30).
-Guía completa para la defensa, con el celular como punto de acceso: [`demo/GUIA-DEMO.md`](demo/GUIA-DEMO.md).
+### Comandos útiles
 
-Para desarrollar un servicio sin Docker: `docker compose up -d mysql` y, en su carpeta, `mvnw.cmd spring-boot:run`
-(con los otros servicios en Docker, apaga antes el contenedor del que vas a correr: `docker compose stop ms-progreso`).
+| Para… | Comando |
+| --- | --- |
+| Ver el log de un servicio | `docker compose logs -f ms-progreso` |
+| Reconstruir uno tras cambiar su código | `docker compose up -d --build ms-progreso` |
+| Reiniciar uno | `docker compose restart ms-progreso` |
+| Apagar todo (los datos se conservan) | `docker compose stop` |
+| Apagar y borrar la base | `docker compose down -v` |
+| Entrar a MySQL | `docker exec -it triskeledu-mysql mysql -utriskeledu -ptriskeledu` |
+
+Para desarrollar un servicio sin Docker (requiere JDK 21), deja MySQL en Docker con `docker compose up -d mysql`,
+apaga el contenedor del servicio (`docker compose stop ms-progreso`) y ejecútalo en su carpeta con
+`mvnw.cmd spring-boot:run`.
 
 `ms-contenido` llena su base la primera vez con los mismos 16 puntos y 17 cápsulas de `DatosPrueba.kt`
 (mismos UUID), así lo que el teléfono tiene en Room calza con el servidor.
 
-## Pruebas (BKD-07)
+## Cómo probar los servicios (BKD-07)
 
-```
+### 1. Pruebas unitarias
+
+```powershell
 .\demo\probar-todo.ps1
 ```
 
-Corre las pruebas de los cuatro servicios dentro de Docker, con Maven 3.9.16 y Java 21.0.12: no hace falta
-tenerlos instalados. Usan H2 en memoria, sin MySQL. Con el JDK 21 instalado también sirve `mvnw.cmd test` en cada carpeta.
+Corre las pruebas de los cuatro servicios dentro de Docker (etapa `pruebas` de cada `Dockerfile`), con Maven 3.9.16
+y Java 21.0.12, así que no hace falta tenerlos instalados. Usan H2 en memoria y no necesitan MySQL ni los servicios
+encendidos. Al final debe decir **"Todas las pruebas pasaron: 78 en los cuatro servicios"**. Si algo falla, muestra
+el servicio y las líneas del error.
 
-Cada servicio prueba sus reglas de negocio con Mockito y la API completa
-con MockMvc, incluidos los 401 y 403:
+Para probar un solo servicio:
+
+```powershell
+docker build --target pruebas --no-cache-filter pruebas --progress plain ms-progreso
+```
+
+Con el JDK 21 instalado también se puede, en la carpeta del servicio:
+
+```powershell
+.\mvnw.cmd test                       # todas las pruebas de ese servicio
+.\mvnw.cmd test -Dtest=PuntoServiceTest   # una sola clase
+```
+
+Cada servicio prueba sus reglas de negocio con Mockito y la API completa con MockMvc, incluidos los 401 y 403:
 
 | Servicio | Pruebas |
 | --- | --- |
@@ -82,6 +128,31 @@ con MockMvc, incluidos los 401 y 403:
 | ms-usuarios | 22 (`CuentaServiceTest`, `UsuariosApiTest`) |
 | ms-contenido | 29 (`PuntoServiceTest`, `CapsulaServiceTest`, `ContenidoApiTest`) |
 | ms-progreso | 24 (`EscaneoServiceTest`, `ReglasProgresoTest`, `ProgresoApiTest`) |
+
+### 2. Prueba del sistema completo
+
+Con los servicios encendidos:
+
+```powershell
+.\demo\demo-en-vivo.ps1            # paso a paso, con pausas para explicar
+.\demo\demo-en-vivo.ps1 -SinPausa  # de corrido; termina con el total de comprobaciones correctas
+```
+
+Recorre el sistema a través del gateway: registro, inicio de sesión, roles (401 y 403), puntos y cápsulas,
+escaneos aceptados y rechazados, ranking y RN-30.
+
+### 3. Probar un endpoint a mano
+
+Todas las rutas, menos `/api/auth/**`, piden token. Con PowerShell:
+
+```powershell
+$login = @{ correo = 'admin@ejemplo.cl'; clave = 'Demo1234' } | ConvertTo-Json
+$token = (Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/auth/login -ContentType 'application/json' -Body $login).token
+Invoke-RestMethod http://localhost:8080/api/puntos -Headers @{ Authorization = "Bearer $token" }
+```
+
+Sin el encabezado `Authorization`, la misma petición responde 401. Los usuarios de prueba están en la sección de
+ms-usuarios, más abajo.
 
 ## Token (BKD-05)
 
