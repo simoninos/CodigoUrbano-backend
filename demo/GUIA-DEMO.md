@@ -54,16 +54,16 @@ docker compose logs -f ms-progreso
 3. Ejecuta `.\demo\iniciar-todo.ps1` (o, si ya estaba encendido, `ipconfig`). Anota la IP del adaptador **Wi-Fi**,
    por ejemplo `192.168.43.10` o `10.x.x.x`. El celular la asigna, así que puede cambiar cada vez.
 4. En la app, en **Iniciar sesión**, toca **"Servidor: …"** (abajo), escribe esa IP y toca **Guardar y probar**.
-   Debe decir **"Guardado. El servidor responde"**. Sin puerto se usa el 8080.
+   Debe decir **"Guardado. El servidor responde"**. Sin puerto se usa el 8090.
 5. Inicia sesión normalmente.
 
 Si dice "no responde":
 - El computador tiene que estar conectado a la red del celular, no a otra Wi-Fi.
-- En el navegador del celular abre `http://IP:8080/actuator/health`; debe mostrar `{"status":"UP"}`.
+- En el navegador del celular abre `http://IP:8090/actuator/health`; debe mostrar `{"status":"UP"}`.
 - El firewall de Windows ya deja entrar a Docker Desktop. Si aun así no responde, en PowerShell **como administrador**:
-  `New-NetFirewallRule -DisplayName "Triskeledu gateway 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow`
+  `New-NetFirewallRule -DisplayName "Triskeledu gateway 8090" -Direction Inbound -Protocol TCP -LocalPort 8090 -Action Allow`
 
-Solo el gateway (8080) queda abierto hacia la red: los microservicios y MySQL no son accesibles desde el celular.
+Solo el gateway (8090) queda abierto hacia la red: los microservicios y MySQL no son accesibles desde el celular.
 
 ## 3. La demostración
 
@@ -76,7 +76,7 @@ Al final dice cuántos pasos dieron lo esperado: deben ser **18 correctos, 0 con
 
 | Paso | Qué se ve | Qué explicar |
 | --- | --- | --- |
-| 1 | `health` → 200 | La app solo conoce el gateway (8080); el gateway reenvía cada ruta a su servicio |
+| 1 | `health` → 200 | La app solo conoce el gateway (8090); el gateway reenvía cada ruta a su servicio |
 | 2 | Sin token → 401 | Ningún dato sale sin un token válido (BKD-05) |
 | 3 | Clave mala → 401 | Mismo mensaje si falla el correo o la clave: no revela qué cuentas existen (RN-19) |
 | 4 | Registro → 201 y token | ms-usuarios guarda la clave con BCrypt y **firma** el token (HS256). Se muestra qué trae: id, rol y vencimiento |
@@ -117,12 +117,12 @@ Lo que conviene mostrar: la clave guardada empieza con `$2a$10$`. Es un hash BCr
 1. Apaga **ms-progreso**: `docker compose stop ms-progreso`
 2. Pide el ranking:
    ```
-   $t = (Invoke-RestMethod -Method Post http://localhost:8080/api/auth/login -ContentType 'application/json' -Body '{"correo":"admin@ejemplo.cl","clave":"Demo1234"}').token
-   curl.exe -i http://localhost:8080/api/ranking -H "Authorization: Bearer $t"
+   $t = (Invoke-RestMethod -Method Post http://localhost:8090/api/auth/login -ContentType 'application/json' -Body '{"correo":"admin@ejemplo.cl","clave":"Demo1234"}').token
+   curl.exe -i http://localhost:8090/api/ranking -H "Authorization: Bearer $t"
    ```
    → **503** `"El servicio no está disponible; intenta más tarde"`. El gateway responde por el servicio caído.
 3. Borrar un punto también da **503**: ms-contenido no borra si no puede comprobar los escaneos.
-4. Los demás siguen funcionando: `curl.exe http://localhost:8080/api/puntos -H "Authorization: Bearer $t"` → 200.
+4. Los demás siguen funcionando: `curl.exe http://localhost:8090/api/puntos -H "Authorization: Bearer $t"` → 200.
 5. En la app: el ranking se muestra con lo que hay en el teléfono, y la sincronización queda pendiente hasta que vuelva.
 6. Vuelve a encenderlo: `docker compose start ms-progreso` (en unos 20 segundos responde de nuevo).
 
@@ -138,7 +138,7 @@ docker compose down -v   # borra la base; la próxima vez parte con los datos de
 | Síntoma | Solución |
 | --- | --- |
 | `docker compose falló` | Abre Docker Desktop y espera a que diga "running" |
-| `port is already allocated` (8080 o 3306) | Hay otro programa usando el puerto: ciérralo (por ejemplo, un servicio iniciado con `mvnw spring-boot:run`) |
+| `port is already allocated` (8090 o 3306) | Hay otro programa usando el puerto: ciérralo (por ejemplo, un servicio iniciado con `mvnw spring-boot:run`) |
 | Un contenedor no queda `healthy` | Mira su log: `docker compose logs ms-usuarios` |
 | La app en el celular no conecta | Sección 2b |
 | El paso 10 no da `LEJOS` | La base tiene datos viejos de otra versión: `docker compose down -v` y enciende de nuevo |

@@ -5,9 +5,9 @@ un **API Gateway** y una base **MySQL 8.4**. Todo corre en **Docker**: un conten
 
 ```
 App Android (Retrofit)
-        │  http://IP-del-computador:8080 (teléfono en el punto de acceso) · http://10.0.2.2:8080 (emulador)
+        │  http://IP-del-computador:8090 (teléfono en el punto de acceso) · http://10.0.2.2:8090 (emulador)
         ▼
-  api-gateway :8080 ──┬──▶ ms-usuarios  :8081 ──▶ MySQL triskeledu_usuarios
+  api-gateway :8090 ──┬──▶ ms-usuarios  :8081 ──▶ MySQL triskeledu_usuarios
                       ├──▶ ms-contenido :8082 ──▶ MySQL triskeledu_contenido
                       └──▶ ms-progreso  :8083 ──▶ MySQL triskeledu_progreso
 ```
@@ -58,7 +58,7 @@ el gateway. La primera vez también se crean las tres bases (`mysql/init.sql`) y
 
 ```powershell
 docker compose ps                                   # los 5 contenedores deben decir (healthy)
-Invoke-RestMethod http://localhost:8080/actuator/health   # status: UP
+Invoke-RestMethod http://localhost:8090/actuator/health   # status: UP
 ```
 
 | Contenedor | Imagen | Puerto hacia fuera |
@@ -67,12 +67,12 @@ Invoke-RestMethod http://localhost:8080/actuator/health   # status: UP
 | `triskeledu-ms-usuarios` | `ms-usuarios/Dockerfile` | — |
 | `triskeledu-ms-contenido` | `ms-contenido/Dockerfile` | — |
 | `triskeledu-ms-progreso` | `ms-progreso/Dockerfile` | — |
-| `triskeledu-gateway` | `api-gateway/Dockerfile` | **8080**, en todas las redes (el teléfono entra por aquí) |
+| `triskeledu-gateway` | `api-gateway/Dockerfile` | **8090**, en todas las redes (el teléfono entra por aquí) |
 
 Dentro de la red de Docker los servicios se encuentran por su nombre (`http://ms-contenido:8082`), y desde fuera
 solo se ve el gateway.
 
-**4. Conectar la app.** En el emulador, la app ya apunta a `http://10.0.2.2:8080`. En un teléfono, escribe la IP
+**4. Conectar la app.** En el emulador, la app ya apunta a `http://10.0.2.2:8090`. En un teléfono, escribe la IP
 que muestra `iniciar-todo.ps1` (o la de `ipconfig`) en la opción **Servidor** de la app. La guía con el celular como
 punto de acceso está en [`demo/GUIA-DEMO.md`](demo/GUIA-DEMO.md).
 
@@ -147,8 +147,8 @@ Todas las rutas, menos `/api/auth/**`, piden token. Con PowerShell:
 
 ```powershell
 $login = @{ correo = 'admin@ejemplo.cl'; clave = 'Demo1234' } | ConvertTo-Json
-$token = (Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/auth/login -ContentType 'application/json' -Body $login).token
-Invoke-RestMethod http://localhost:8080/api/puntos -Headers @{ Authorization = "Bearer $token" }
+$token = (Invoke-RestMethod -Method Post -Uri http://localhost:8090/api/auth/login -ContentType 'application/json' -Body $login).token
+Invoke-RestMethod http://localhost:8090/api/puntos -Headers @{ Authorization = "Bearer $token" }
 ```
 
 Sin el encabezado `Authorization`, la misma petición responde 401. Los usuarios de prueba están en la sección de
@@ -175,7 +175,7 @@ La app lo envía en cada petición: `Authorization: Bearer <token>`.
 
 ## Endpoints
 
-Todas las rutas van a través del gateway (`http://localhost:8080`).
+Todas las rutas van a través del gateway (`http://localhost:8090`).
 
 ### ms-contenido (puntos y cápsulas)
 

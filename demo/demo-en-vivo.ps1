@@ -1,8 +1,8 @@
-﻿# Demostración en vivo del backend (BKD-01 a BKD-07). Todo pasa por el API Gateway (puerto 8080).
+﻿# Demostración en vivo del backend (BKD-01 a BKD-07). Todo pasa por el API Gateway (puerto 8090).
 # Requisito: el backend encendido en Docker (.\demo\iniciar-todo.ps1).
 #   .\demo-en-vivo.ps1             pausa entre pasos (para la defensa)
 #   .\demo-en-vivo.ps1 -SinPausa   corre todo seguido (para comprobar)
-param([switch]$SinPausa, [string]$Gateway = 'http://localhost:8080')
+param([switch]$SinPausa, [string]$Gateway = 'http://localhost:8090')
 
 $ErrorActionPreference = 'Stop'
 $script:ok = 0; $script:fallas = 0
