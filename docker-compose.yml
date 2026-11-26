@@ -12,6 +12,11 @@ x-servicio: &servicio
     DB_CLAVE: ${DB_CLAVE:-triskeledu}
     # BKD-05: la misma clave en los tres servicios (ms-usuarios firma el token, los otros lo verifican)
     JWT_SECRETO: ${JWT_SECRETO:-clave-de-desarrollo-triskeledu-cambiar-en-produccion}
+    # SEG-03: clave de la firma de los QR (ms-contenido los firma, ms-progreso los revisa)
+    QR_SECRETO: ${QR_SECRETO:-qr-de-desarrollo-triskeledu-cambiar-en-produccion}
+    # SEG-05: estricto rechaza los escaneos que no firmó la app verificada (Key Attestation); registrar los acepta
+    # marcados como sospechosos. La demo usa registrar: el emulador y el APK de debug no pasan la verificación
+    INTEGRIDAD_MODO: ${INTEGRIDAD_MODO:-registrar}
     USUARIOS_URL: http://ms-usuarios:8081
     CONTENIDO_URL: http://ms-contenido:8082
     PROGRESO_URL: http://ms-progreso:8083

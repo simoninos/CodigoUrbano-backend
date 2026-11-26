@@ -79,7 +79,7 @@ class ContenidoApiTest {
         mvc.perform(post("/api/puntos").with(como("admin", "ADMINISTRADOR"))
                         .contentType(MediaType.APPLICATION_JSON).content(PUNTO_NUEVO))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.codigoQr").value("TRISKEL-PI-017"))
+                .andExpect(jsonPath("$.codigoQr").value(org.hamcrest.Matchers.startsWith("TRISKEL-PI-017.")))
                 .andExpect(jsonPath("$.estado").value("SIN_CAPSULA"));
     }
 

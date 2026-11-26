@@ -16,4 +16,7 @@ public interface ProgresoRepository extends JpaRepository<ProgresoPunto, String>
 
     // P17-B: veces que la cápsula del punto se vio completa
     long countByPuntoIdAndCapsulaVistaEnIsNotNull(String puntoId);
+
+    // SEG-02: los escaneos marcados para revisión, del más nuevo al más antiguo
+    List<ProgresoPunto> findBySospechaIsNotNullOrderByEscaneadoEnDesc();
 }

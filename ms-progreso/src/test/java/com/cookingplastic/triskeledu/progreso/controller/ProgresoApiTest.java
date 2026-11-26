@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.cookingplastic.triskeledu.progreso.client.ContenidoCliente;
 import com.cookingplastic.triskeledu.progreso.client.ContenidoCliente.UbicacionPunto;
+import com.cookingplastic.triskeledu.progreso.security.FirmaQr;
 import com.cookingplastic.triskeledu.progreso.client.UsuariosCliente;
 import java.util.Map;
 import java.util.Optional;
@@ -34,6 +35,9 @@ import org.springframework.test.web.servlet.MockMvc;
 class ProgresoApiTest {
 
     private static final String LA_MONEDA = "4e2a401d-572c-52e2-a9d5-bb847e2fedf5";
+    // SEG-03: firmado con la clave de src/test/resources/application.properties
+    private static final String QR_MONEDA =
+            new FirmaQr("clave-qr-de-pruebas").firmar("TRISKEL-PI-001");
     private static final String USUARIA_NUEVA = "161ab0d1-c8a3-5449-9ac4-843a6b73d9bc";
     private static final String CAMILA = "0b649aaf-8a45-5034-88ad-d6afaa6a408f";
     private static final String TOMAS = "b7dc5930-5783-5b18-bc33-0522a4babdae";
@@ -50,7 +54,7 @@ class ProgresoApiTest {
     @BeforeEach
     void preparar() {
         when(contenido.punto(eq(LA_MONEDA), anyString()))
-                .thenReturn(Optional.of(new UbicacionPunto(LA_MONEDA, "Palacio de La Moneda", -33.44294, -70.65388)));
+                .thenReturn(Optional.of(new UbicacionPunto(LA_MONEDA, "Palacio de La Moneda", -33.44294, -70.65388, "TRISKEL-PI-001")));
         when(contenido.punto(eq("no-existe"), anyString())).thenReturn(Optional.empty());
         when(usuarios.nombres(any(), anyString())).thenReturn(Map.of(TOMAS, "tomas_ruta", CAMILA, "camila_explora"));
     }
@@ -61,8 +65,9 @@ class ProgresoApiTest {
 
     private static String escaneo(String id, String puntoId, double latitud) {
         return """
-                {"id":"%s","puntoId":"%s","escaneadoEn":1795000000000,"latitud":%s,"longitud":-70.65388,"altitud":537}
-                """.formatted(id, puntoId, latitud);
+                {"id":"%s","puntoId":"%s","escaneadoEn":1795000000000,"latitud":%s,"longitud":-70.65388,"altitud":537,
+                 "simulada":false,"precision":8.5,"codigoQr":"%s"}
+                """.formatted(id, puntoId, latitud, QR_MONEDA);
     }
 
     @Test

@@ -61,8 +61,13 @@ public final class PuntoDtos {
             EstadoAdminPunto estado
     ) {
         public static PuntoRespuesta desde(PuntoInteres p) {
+            return desde(p, p.getCodigoQr());
+        }
+
+        // SEG-03: codigoQr es el que ve quien pregunta: firmado (el que se imprime) o solo el código
+        public static PuntoRespuesta desde(PuntoInteres p, String codigoQr) {
             return new PuntoRespuesta(p.getId(), p.getNombre(), p.getDescripcion(), p.getTipo(), p.getLatitud(),
-                    p.getLongitud(), p.getAltitud(), p.getImagenUri(), p.getDescubreMasUrl(), p.getCodigoQr(),
+                    p.getLongitud(), p.getAltitud(), p.getImagenUri(), p.getDescubreMasUrl(), codigoQr,
                     p.getCapsula() == null ? null : p.getCapsula().getId(), p.isActivo(), p.getActualizadoEn(), p.estado());
         }
     }
