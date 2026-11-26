@@ -104,7 +104,7 @@ apaga el contenedor del servicio (`docker compose stop ms-progreso`) y ejecútal
 
 Corre las pruebas de los cuatro servicios dentro de Docker (etapa `pruebas` de cada `Dockerfile`), con Maven 3.9.16
 y Java 21.0.12, así que no hace falta tenerlos instalados. Usan H2 en memoria y no necesitan MySQL ni los servicios
-encendidos. Al final debe decir **"Todas las pruebas pasaron: 78 en los cuatro servicios"**. Si algo falla, muestra
+encendidos. Al final debe decir **"Todas las pruebas pasaron: 104 en los cuatro servicios"**. Si algo falla, muestra
 el servicio y las líneas del error.
 
 Para probar un solo servicio:
@@ -125,9 +125,9 @@ Cada servicio prueba sus reglas de negocio con Mockito y la API completa con Moc
 | Servicio | Pruebas |
 | --- | --- |
 | api-gateway | 3 (`ServicioCaidoFiltroTest`: 503 si un servicio no responde, EXC-06) |
-| ms-usuarios | 22 (`CuentaServiceTest`, `UsuariosApiTest`) |
-| ms-contenido | 29 (`PuntoServiceTest`, `CapsulaServiceTest`, `ContenidoApiTest`) |
-| ms-progreso | 24 (`EscaneoServiceTest`, `ReglasProgresoTest`, `ProgresoApiTest`) |
+| ms-usuarios | 33 (`CuentaServiceTest`, `UsuariosApiTest`, `VerificadorAtestacionTest`) |
+| ms-contenido | 32 (`PuntoServiceTest`, `CapsulaServiceTest`, `ContenidoApiTest`) |
+| ms-progreso | 36 (`EscaneoServiceTest`, `ReglasProgresoTest`, `ProgresoApiTest`, `SeguridadEscaneosTest`) |
 
 ### 2. Prueba del sistema completo
 
@@ -159,12 +159,21 @@ ms-usuarios, más abajo.
 `ms-usuarios` firma el token al iniciar sesión; los demás servicios solo lo verifican. Todos comparten la clave
 `triskeledu.jwt.secreto` (variable de entorno `JWT_SECRETO`, 32 caracteres o más).
 
+Variables de la seguridad de los escaneos (en `docker-compose.yml`; todas tienen un valor para la demo):
+
+| Variable | Servicio | Uso |
+| --- | --- | --- |
+| `QR_SECRETO` | ms-contenido, ms-progreso | Clave HMAC con que se firma el QR impreso (SEG-03). Si cambia, hay que volver a descargar los QR |
+| `INTEGRIDAD_MODO` | ms-progreso | `registrar` (por defecto): un escaneo sin la firma del teléfono se acepta y queda sospechoso. `estricto`: se rechaza con `APP_NO_VERIFICADA` (SEG-05) |
+| `FIRMA_APP` | ms-usuarios | SHA-256 del certificado con que se firma el APK (`almacen-claves/triskeledu.jks`). Key Attestation solo acepta la app firmada con él |
+
 | Campo | Valor |
 | --- | --- |
 | Algoritmo | HS256 |
 | `sub` | id del usuario (el mismo UUID de Room) |
 | `rol` | `CLIENTE`, `CREADOR` o `ADMINISTRADOR` |
 | `exp` | vencimiento (EXC-07: al vencer, la app pide iniciar sesión de nuevo) |
+| `dispositivo` | clave pública del teléfono que pasó Key Attestation (SEG-05). No va si el teléfono no se verificó |
 
 La app lo envía en cada petición: `Authorization: Bearer <token>`.
 
@@ -196,6 +205,11 @@ Todas las rutas van a través del gateway (`http://localhost:8080`).
 | POST | `/api/capsulas/{id}/publicar` | Creador dueño | 200 |
 | POST | `/api/capsulas/{id}/retirar` | Creador dueño | 200, o 409 "Pide al administrador que lo desactive" (RN-21) |
 | DELETE | `/api/capsulas/{id}` | Creador dueño | 204; solo un borrador |
+
+**QR firmado (SEG-03).** La base guarda `TRISKEL-PI-001`, pero al administrador y al creador dueño de la cápsula del
+punto `codigoQr` les llega con la firma: `TRISKEL-PI-001.` + los 16 primeros caracteres del HMAC-SHA256 del código con
+`QR_SECRETO` (Base64url). Ese es el texto que se imprime en el QR. Los demás reciben el código sin firma, para no poder
+fabricar el QR de un lugar en que no estuvieron. `/api/puntos/qr/{codigo}` acepta las dos formas.
 
 Ejemplo de punto (mismos campos que `PuntoInteres.kt`, más el estado calculado):
 
@@ -237,7 +251,8 @@ Todos los servicios responden los errores con el mismo formato, para que la app 
 | Método | Ruta | Quién | Respuesta |
 | --- | --- | --- | --- |
 | POST | `/api/auth/registro` | Sin token | 201 con token. Con `quiereSerCreador: true`, sin token y `cuentaEnRevision: true` (RN-29) |
-| POST | `/api/auth/login` | Sin token | 200 con token, 401 "Correo o contraseña incorrectos" (RN-19). En revisión: sin token |
+| GET | `/api/auth/desafio` | Sin token | `{"desafio": "…", "expiraEn": …}`: 32 bytes al azar, sirven una vez y por 5 minutos (SEG-05) |
+| POST | `/api/auth/login` | Sin token | 200 con token, 401 "Correo o contraseña incorrectos" (RN-19). En revisión: sin token. Opcionales: `desafio` y `atestacion` (la cadena de certificados de Key Attestation, en Base64) |
 | POST | `/api/auth/recuperar` | Sin token | 202 siempre. El código de 6 dígitos queda en el log del servicio (no hay correo) |
 | POST | `/api/auth/restablecer` | Sin token | 204, o 400 "El código no es válido o ya venció" (15 min, 5 intentos) |
 | GET | `/api/usuarios/yo` | Todos | 200 con el perfil (P15) |
@@ -257,6 +272,13 @@ Ejemplo de sesión:
                "correo": "camila.explora@ejemplo.cl", "rol": "CLIENTE", "creadoEn": 1790866800000 } }
 ```
 
+**Key Attestation (SEG-05).** Si el inicio de sesión trae `desafio` y `atestacion`, `VerificadorAtestacion` revisa
+que cada certificado esté firmado por el siguiente y el último sea una de las raíces de Google
+(`src/main/resources/atestacion/raices-google.pem`), que el desafío sea el que se entregó, que la clave esté en el chip
+de seguridad, que el teléfono tenga el bootloader bloqueado y el arranque verificado, y que la clave la haya pedido
+`com.cookingplastic.triskeledu` firmada con `FIRMA_APP`. Si todo cuadra, la clave pública va en el claim
+`dispositivo` del token. Si algo falla, el inicio de sesión funciona igual, pero sin ese claim (queda en el log).
+
 Usuarios de prueba (los de `DatosPrueba.kt`, contraseña `Demo1234`): `camila.explora@ejemplo.cl` (cliente),
 `contenido@ejemplo.cl` (creador), `admin@ejemplo.cl` (administrador), `pendiente.demo@ejemplo.cl` (en revisión).
 
@@ -265,6 +287,7 @@ Usuarios de prueba (los de `DatosPrueba.kt`, contraseña `Demo1234`): `camila.ex
 | Método | Ruta | Quién | Respuesta |
 | --- | --- | --- | --- |
 | POST | `/api/escaneos/sincronizar` | Todos | Lista de filas de `progreso_puntos` → una `RespuestaRegistro` por fila (ESC-02, EXC-08) |
+| GET | `/api/escaneos/sospechosos` | Admin | 200: escaneos aceptados con algo raro (`sospecha`), el más reciente primero (SEG-02) |
 | GET | `/api/escaneos/existe?puntoId=` | Servicios | `{"existe": true}`. Lo usa ms-contenido antes de eliminar (RN-30) |
 | GET | `/api/progreso/yo` | Todos | 200: el progreso confirmado del usuario, para cargarlo en otro teléfono |
 | GET | `/api/progreso/vistas?puntoId=` | Creador, admin | `{"vistas": 4}`: veces que la cápsula se vio completa (P17-B) |
@@ -273,8 +296,13 @@ Usuarios de prueba (los de `DatosPrueba.kt`, contraseña `Demo1234`): `camila.ex
 | DELETE | `/api/comentarios/{id}` | Autor, admin | 204, 403 si es de otro |
 | GET | `/api/ranking?periodo=MES\|SIEMPRE` | Todos | 20 primeros con empates, y `miPosicion` aunque no esté entre ellos (LUG-06) |
 
-La sincronización revisa lo mismo que `ReglaSincronizacion.kt` en la app: el lugar existe (lo pregunta a
-ms-contenido), el usuario no lo tenía ya, y el escaneo se hizo a **100 m o menos**. Los puntos (10, 50 y 20) los
+La sincronización revisa, en este orden: el lugar existe (lo pregunta a ms-contenido), el usuario no lo tenía ya, la
+ubicación no venía de una app de GPS falso (`simulada`), el escaneo se hizo a **100 m o menos**, no hay un salto
+imposible desde su escaneo anterior (más de 1 km a más de 150 km/h), el `codigoQr` leído trae la firma correcta de ese
+lugar, y la `firma` del escaneo (ECDSA con la clave del claim `dispositivo`, sobre
+`id|puntoId|escaneadoEn|latitud|longitud|codigoQr|simulada`) es válida. Si no hay firma, depende de
+`INTEGRIDAD_MODO`. Un escaneo aceptado con la precisión siempre igual, la altitud en cero, 5 escaneos con la misma
+precisión o 6 en 10 minutos queda con `sospecha` (no se rechaza). Los puntos (10, 50 y 20) los
 calcula el servidor; no se aceptan los que mande el teléfono. Reenviar la misma fila con la cápsula vista o la
 selfie suma esos puntos una sola vez.
 
@@ -283,4 +311,5 @@ selfie suma esos puntos una sola vez.
   { "id": "e2", "aceptado": false, "motivo": "LEJOS" } ]
 ```
 
-`motivo` es uno de `LEJOS`, `DUPLICADO`, `LUGAR_DESCONOCIDO` o `TEXTO_INVALIDO` (`MotivoRechazo` de `ServidorApi.kt`).
+`motivo` es uno de `LEJOS`, `DUPLICADO`, `LUGAR_DESCONOCIDO`, `TEXTO_INVALIDO`, `UBICACION_SIMULADA`,
+`VELOCIDAD_IMPOSIBLE`, `QR_INVALIDO` o `APP_NO_VERIFICADA` (`MotivoRechazo` de `ServidorApi.kt`).
