@@ -54,6 +54,23 @@ class UsuariosApiTest {
     }
 
     @Test
+    void desafio_sePideSinToken_yConUnaAtestacionInvalidaSeEntraIgualSinVerificarElTelefono_SEG05() throws Exception {
+        String respuesta = mvc.perform(get("/api/auth/desafio"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.desafio").isString())
+                .andExpect(jsonPath("$.expiraEn").isNumber())
+                .andReturn().getResponse().getContentAsString();
+        String desafio = respuesta.replaceAll(".*\"desafio\":\"([^\"]+)\".*", "$1");
+
+        // la cadena no es de Google: el inicio de sesión funciona, pero el token va sin la clave del teléfono
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"correo\":\"camila.explora@ejemplo.cl\",\"clave\":\"Demo1234\",\"desafio\":\"" + desafio
+                                + "\",\"atestacion\":[\"AAAA\",\"AAAA\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isString());
+    }
+
+    @Test
     void login_incorrecto_responde401_sinDecirQueFallo() throws Exception {
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content(login("camila.explora@ejemplo.cl", "Otra1234")))
