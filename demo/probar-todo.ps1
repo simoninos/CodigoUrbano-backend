@@ -1,9 +1,9 @@
-﻿# Corre las pruebas unitarias de los cuatro servicios DENTRO de Docker (BKD-07), con el mismo Maven 3.9.16 y
+﻿# Corre las pruebas unitarias de los cinco proyectos (Eureka, gateway y tres servicios) DENTRO de Docker (BKD-07), con el mismo Maven 3.9.16 y
 # Java 21.0.12 de las imágenes: no hace falta tener Java ni Maven instalados. Usa la etapa "pruebas" de cada Dockerfile.
 #   .\demo\probar-todo.ps1
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path $PSScriptRoot -Parent
-$servicios = 'api-gateway', 'ms-usuarios', 'ms-contenido', 'ms-progreso'
+$servicios = 'eureka-server', 'api-gateway', 'ms-usuarios', 'ms-contenido', 'ms-progreso'
 $total = 0; $fallaron = @()
 foreach ($ms in $servicios) {
     Write-Host "== $ms" -ForegroundColor Cyan
@@ -22,4 +22,4 @@ foreach ($ms in $servicios) {
 }
 Write-Host ''
 if ($fallaron) { Write-Host "Fallaron: $($fallaron -join ', ')" -ForegroundColor Red; exit 1 }
-Write-Host "Todas las pruebas pasaron: $total en los cuatro servicios" -ForegroundColor Green
+Write-Host "Todas las pruebas pasaron: $total en los cinco proyectos" -ForegroundColor Green

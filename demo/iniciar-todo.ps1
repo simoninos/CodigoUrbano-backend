@@ -1,7 +1,7 @@
-﻿# Enciende todo el backend en Docker: MySQL, ms-usuarios, ms-contenido, ms-progreso y el API Gateway.
+﻿# Enciende todo el backend en Docker: MySQL, Eureka, Kafka, ms-usuarios, ms-contenido, ms-progreso y el API Gateway.
 #   .\iniciar-todo.ps1             construye las imágenes si cambió el código y enciende
 #   .\iniciar-todo.ps1 -DesdeCero  además borra la base (vuelve a los datos de prueba)
-# Al final muestra la IP que hay que escribir en la app (P01, "Servidor").
+# La app ya no pide la IP: en modo automático busca sola el gateway en la red (P01, "Servidor").
 # Logs de un servicio: docker compose logs -f ms-progreso      Apagar: docker compose stop
 param([switch]$DesdeCero)
 $ErrorActionPreference = 'Stop'
@@ -23,7 +23,7 @@ try {
     Invoke-Compose @('up', '-d', '--build')
 
     Write-Host '2/2 Esperando que respondan' -ForegroundColor Cyan
-    $contenedores = 'triskeledu-mysql', 'triskeledu-ms-usuarios', 'triskeledu-ms-contenido', 'triskeledu-ms-progreso', 'triskeledu-gateway'
+    $contenedores = 'triskeledu-mysql', 'triskeledu-eureka', 'triskeledu-kafka', 'triskeledu-ms-usuarios', 'triskeledu-ms-contenido', 'triskeledu-ms-progreso', 'triskeledu-gateway'
     foreach ($c in $contenedores) {
         for ($i = 0; $i -lt 90; $i++) {
             $estado = docker inspect -f '{{.State.Health.Status}}' $c 2>$null
@@ -31,14 +31,15 @@ try {
             Start-Sleep 2
         }
         if ($estado -eq 'healthy') { Write-Host "   $c listo" -ForegroundColor Green }
-        else { Write-Host "   $c no respondió: docker compose logs $($c -replace 'triskeledu-','' -replace '^gateway$','api-gateway')" -ForegroundColor Red }
+        else { Write-Host "   $c no respondió: docker compose logs $($c -replace 'triskeledu-','' -replace '^gateway$','api-gateway' -replace '^eureka$','eureka-server')" -ForegroundColor Red }
     }
 } finally { Pop-Location }
 
-# La IP que el celular (punto de acceso) le dio a este computador: es la que se escribe en la app
-Write-Host "`nDirecciones de este computador (escribe en la app la de la red del celular):" -ForegroundColor Cyan
+# BKD-08: la app encuentra el gateway sola (Servidor: Local apagado). Las IP quedan solo como referencia
+Write-Host "`nEureka (servicios registrados): http://localhost:8761" -ForegroundColor Cyan
+Write-Host "`nDirecciones de este computador (la app las busca sola; solo como referencia):" -ForegroundColor Cyan
 Get-NetIPAddress -AddressFamily IPv4 |
     Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notmatch 'vEthernet|WSL|Loopback' } |
     ForEach-Object { Write-Host ("   {0,-16} {1}" -f $_.IPAddress, $_.InterfaceAlias) }
-Write-Host "   (en el emulador no hace falta: usa 10.0.2.2)"
+Write-Host "   (en el emulador basta con Servidor: Local)"
 Write-Host "`nTodo encendido. Siguiente: .\demo\demo-en-vivo.ps1" -ForegroundColor Green

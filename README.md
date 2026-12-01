@@ -1,20 +1,25 @@
 # Backend de Aprendo IA Jugando en Santiago
 
-Backend propio de la app (BKD-01 a BKD-07 del ERS): tres microservicios en **Spring Boot 4.2** con **Java 21**,
-un **API Gateway** y una base **MySQL 8.4**. Todo corre en **Docker**: un contenedor por servicio.
+Backend propio de la app (BKD-01 a BKD-09 del ERS): tres microservicios en **Spring Boot 4.2** con **Java 21**,
+un **API Gateway**, un registro de servicios **Eureka**, un broker **Kafka** y una base **MySQL 8.4**. Todo corre en
+**Docker**: un contenedor por servicio.
 
 ```
 App Android (Retrofit)
-        │  http://IP-del-computador:8080 (teléfono en el punto de acceso) · http://10.0.2.2:8080 (emulador)
+        │  la app encuentra sola el gateway en la red (GET /api/descubrimiento) · Local: 10.0.2.2:8080 (emulador)
         ▼
-  api-gateway :8080 ──┬──▶ ms-usuarios  :8081 ──▶ MySQL triskeledu_usuarios
-                      ├──▶ ms-contenido :8082 ──▶ MySQL triskeledu_contenido
-                      └──▶ ms-progreso  :8083 ──▶ MySQL triskeledu_progreso
+  api-gateway :8080 ──┬──▶ lb://ms-usuarios  :8081 ──▶ MySQL triskeledu_usuarios
+        │             ├──▶ lb://ms-contenido :8082 ──▶ MySQL triskeledu_contenido
+        │             └──▶ lb://ms-progreso  :8083 ──▶ MySQL triskeledu_progreso
+        │                        │ escaneo aceptado          ▲ visitas por punto
+        ▼                        └──────▶ Kafka ─────────────┘ (ms-contenido escucha)
+  eureka-server :8761  ◀── todos se registran por nombre; el gateway busca ahí las instancias
 ```
 
 | Proyecto | Responsable | Qué hace |
 | --- | --- | --- |
-| `api-gateway` | Simón | Única entrada para la app; reenvía cada ruta a su servicio. No tiene lógica ni base |
+| `api-gateway` | Simón | Única entrada para la app; reenvía cada ruta a su servicio (por su nombre en Eureka) y responde `/api/descubrimiento`. No tiene lógica ni base |
+| `eureka-server` | Gabriel | Registro de servicios: cada servicio se anota con su nombre al encender (BKD-08) |
 | `ms-usuarios` | Gabriel | Registro, inicio de sesión con token, perfil, recuperación y solicitudes de creador (BKD-02) |
 | `ms-contenido` | Simón | Puntos de interés, cápsulas, códigos QR y activación (BKD-03) |
 | `ms-progreso` | Catalina | Escaneos, cápsulas vistas, selfies, comentarios y ranking (BKD-04) |
@@ -32,6 +37,7 @@ Cada servicio es dueño de su base: ninguno lee las tablas de otro. Cuando neces
   | `maven:3.9.16-eclipse-temurin-21` | Compilar y probar (Maven 3.9.16, JDK 21.0.12) |
   | `eclipse-temurin:21.0.12.1_1-jre` | Ejecutar cada servicio (solo Java 21.0.12) |
   | `mysql:8.4.9` | Base de datos |
+  | `apache/kafka:3.9.1` | Broker de eventos (modo KRaft, un nodo) |
 
 ## Cómo levantar los servicios
 
@@ -57,23 +63,26 @@ el gateway. La primera vez también se crean las tres bases (`mysql/init.sql`) y
 **3. Comprobar que está todo arriba:**
 
 ```powershell
-docker compose ps                                   # los 5 contenedores deben decir (healthy)
+docker compose ps                                   # los 7 contenedores deben decir (healthy)
 Invoke-RestMethod http://localhost:8080/actuator/health   # status: UP
 ```
 
 | Contenedor | Imagen | Puerto hacia fuera |
 | --- | --- | --- |
 | `triskeledu-mysql` | `mysql:8.4.9` | 3306, solo en este computador (127.0.0.1) |
+| `triskeledu-eureka` | `eureka-server/Dockerfile` | 8761, solo en este computador (panel de Eureka) |
+| `triskeledu-kafka` | `apache/kafka:3.9.1` | — |
 | `triskeledu-ms-usuarios` | `ms-usuarios/Dockerfile` | — |
 | `triskeledu-ms-contenido` | `ms-contenido/Dockerfile` | — |
 | `triskeledu-ms-progreso` | `ms-progreso/Dockerfile` | — |
 | `triskeledu-gateway` | `api-gateway/Dockerfile` | **8080**, en todas las redes (el teléfono entra por aquí) |
 
-Dentro de la red de Docker los servicios se encuentran por su nombre (`http://ms-contenido:8082`), y desde fuera
-solo se ve el gateway.
+Los servicios se registran en Eureka y el gateway los encuentra por su nombre (`lb://ms-contenido`): no conoce sus IP
+ni sus puertos. Desde fuera solo se ve el gateway.
 
-**4. Conectar la app.** En el emulador, la app ya apunta a `http://10.0.2.2:8080`. En un teléfono, escribe la IP
-que muestra `iniciar-todo.ps1` (o la de `ipconfig`) en la opción **Servidor** de la app. La guía con el celular como
+**4. Conectar la app.** No se escribe ninguna IP. En la opción **Servidor** de la app: con **Local** encendido usa el
+backend de este computador (emulador, o teléfono por USB con `adb reverse tcp:8080 tcp:8080`); con **Local**
+apagado la app busca sola el gateway en la red del celular y lo reconoce por `GET /api/descubrimiento`. La guía con el celular como
 punto de acceso está en [`demo/GUIA-DEMO.md`](demo/GUIA-DEMO.md).
 
 ### Comandos útiles
@@ -102,9 +111,9 @@ apaga el contenedor del servicio (`docker compose stop ms-progreso`) y ejecútal
 .\demo\probar-todo.ps1
 ```
 
-Corre las pruebas de los cuatro servicios dentro de Docker (etapa `pruebas` de cada `Dockerfile`), con Maven 3.9.16
+Corre las pruebas de los cinco proyectos dentro de Docker (etapa `pruebas` de cada `Dockerfile`), con Maven 3.9.16
 y Java 21.0.12, así que no hace falta tenerlos instalados. Usan H2 en memoria y no necesitan MySQL ni los servicios
-encendidos. Al final debe decir **"Todas las pruebas pasaron: 104 en los cuatro servicios"**. Si algo falla, muestra
+encendidos. Al final debe decir **"Todas las pruebas pasaron: 118 en los cinco proyectos"**. Si algo falla, muestra
 el servicio y las líneas del error.
 
 Para probar un solo servicio:
@@ -124,10 +133,11 @@ Cada servicio prueba sus reglas de negocio con Mockito y la API completa con Moc
 
 | Servicio | Pruebas |
 | --- | --- |
-| api-gateway | 3 (`ServicioCaidoFiltroTest`: 503 si un servicio no responde, EXC-06) |
+| eureka-server | 2 (`EurekaServerApplicationTests`: el registro responde, BKD-08) |
+| api-gateway | 6 (`ServicioCaidoFiltroTest`: 503 si un servicio no responde, EXC-06; `DescubrimientoYRutasTest`: `lb://` y `/api/descubrimiento`, BKD-08) |
 | ms-usuarios | 33 (`CuentaServiceTest`, `UsuariosApiTest`, `VerificadorAtestacionTest`) |
-| ms-contenido | 32 (`PuntoServiceTest`, `CapsulaServiceTest`, `ContenidoApiTest`) |
-| ms-progreso | 36 (`EscaneoServiceTest`, `ReglasProgresoTest`, `ProgresoApiTest`, `SeguridadEscaneosTest`) |
+| ms-contenido | 36 (`PuntoServiceTest`, `CapsulaServiceTest`, `ContenidoApiTest`, `VisitasPorPuntoTest`, `VisitasApiTest`) |
+| ms-progreso | 41 (`EscaneoServiceTest`, `ReglasProgresoTest`, `ProgresoApiTest`, `SeguridadEscaneosTest`, `PublicadorEscaneosTest`) |
 
 ### 2. Prueba del sistema completo
 
@@ -153,6 +163,30 @@ Invoke-RestMethod http://localhost:8080/api/puntos -Headers @{ Authorization = "
 
 Sin el encabezado `Authorization`, la misma petición responde 401. Los usuarios de prueba están en la sección de
 ms-usuarios, más abajo.
+
+## Eureka y Kafka (BKD-08 y BKD-09)
+
+**Eureka (registro de servicios).** `eureka-server` es el registro: al encender, cada microservicio y el gateway se
+anotan con su nombre (`spring.application.name`) y renuevan su registro cada 10 s. El gateway enruta a
+`lb://ms-usuarios`, `lb://ms-contenido` y `lb://ms-progreso`: le pide a Eureka las instancias de ese nombre y reparte
+entre ellas, así que no necesita sus IP ni sus puertos y un servicio caído sale de la lista en segundos.
+
+- Panel: http://localhost:8761 (deben aparecer `API-GATEWAY`, `MS-USUARIOS`, `MS-CONTENIDO` y `MS-PROGRESO` en `UP`).
+- `GET http://localhost:8080/api/descubrimiento` responde `{"servicio":"codigourbano-gateway","registro":"eureka","servicios":[…]}`
+  con los servicios que Eureka tiene registrados. Con esa respuesta la app reconoce el gateway en la red sin que nadie
+  escriba la IP.
+- Sin Eureka (por ejemplo, un servicio desde el IDE) todo funciona igual: el servicio reintenta registrarse y en el
+  gateway se puede fijar una dirección con `USUARIOS_URL`, `CONTENIDO_URL` o `PROGRESO_URL`.
+
+**Kafka (eventos).** Cuando `ms-progreso` guarda un escaneo nuevo y aceptado, publica un evento en el tópico
+`codigourbano.escaneos` (`PublicadorEscaneos`, con el punto como llave). `ms-contenido` lo escucha
+(`VisitasPorPunto`) y cuenta las visitas de cada punto: `GET /api/puntos/visitas` (con token). `ms-progreso` no llama a
+`ms-contenido` para avisar: publica el evento y quien lo necesita lo escucha. Las semillas de la carga inicial
+también se publican al encender, así que el conteo parte con esas visitas.
+
+- Se activa con `KAFKA_HABILITADO=true` (así viene en `docker-compose.yml`). Sin broker, o en las pruebas, queda apagado
+  y el escaneo se guarda igual.
+- Para ver los eventos: `docker exec triskeledu-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic codigourbano.escaneos --from-beginning`
 
 ## Token (BKD-05)
 
