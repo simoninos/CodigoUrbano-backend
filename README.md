@@ -8,9 +8,9 @@ un **API Gateway**, un registro de servicios **Eureka**, un broker **Kafka** y u
 
 ```
 App Android (Retrofit)
-        │  la app encuentra sola el gateway en la red (GET /api/descubrimiento) · Local: 10.0.2.2:8080 (emulador)
+        │  la app encuentra sola el gateway en la red (GET /api/descubrimiento) · Local: 10.0.2.2:8090 (emulador)
         ▼
-  api-gateway :8080 ──┬──▶ lb://ms-usuarios  :8081 ──▶ MySQL triskeledu_usuarios
+  api-gateway :8090 ──┬──▶ lb://ms-usuarios  :8081 ──▶ MySQL triskeledu_usuarios
         │             ├──▶ lb://ms-contenido :8082 ──▶ MySQL triskeledu_contenido
         │             └──▶ lb://ms-progreso  :8083 ──▶ MySQL triskeledu_progreso
         │                        │ escaneo aceptado          ▲ visitas por punto
@@ -66,7 +66,7 @@ el gateway. La primera vez también se crean las tres bases (`mysql/init.sql`) y
 
 ```powershell
 docker compose ps                                   # los 7 contenedores deben decir (healthy)
-Invoke-RestMethod http://localhost:8080/actuator/health   # status: UP
+Invoke-RestMethod http://localhost:8090/actuator/health   # status: UP
 ```
 
 | Contenedor | Imagen | Puerto hacia fuera |
@@ -77,13 +77,13 @@ Invoke-RestMethod http://localhost:8080/actuator/health   # status: UP
 | `triskeledu-ms-usuarios` | `ms-usuarios/Dockerfile` | — |
 | `triskeledu-ms-contenido` | `ms-contenido/Dockerfile` | — |
 | `triskeledu-ms-progreso` | `ms-progreso/Dockerfile` | — |
-| `triskeledu-gateway` | `api-gateway/Dockerfile` | **8080**, en todas las redes (el teléfono entra por aquí) |
+| `triskeledu-gateway` | `api-gateway/Dockerfile` | **8090**, en todas las redes (el teléfono entra por aquí) |
 
 Los servicios se registran en Eureka y el gateway los encuentra por su nombre (`lb://ms-contenido`): no conoce sus IP
 ni sus puertos. Desde fuera solo se ve el gateway.
 
 **4. Conectar la app.** No se escribe ninguna IP. En la opción **Servidor** de la app: con **Local** encendido usa el
-backend de este computador (emulador, o teléfono por USB con `adb reverse tcp:8080 tcp:8080`); con **Local**
+backend de este computador (emulador, o teléfono por USB con `adb reverse tcp:8090 tcp:8090`); con **Local**
 apagado la app busca sola el gateway en la red del celular y lo reconoce por `GET /api/descubrimiento`. La guía con el celular como
 punto de acceso está en [`demo/GUIA-DEMO.md`](demo/GUIA-DEMO.md).
 
@@ -159,8 +159,8 @@ Todas las rutas, menos `/api/auth/**`, piden token. Con PowerShell:
 
 ```powershell
 $login = @{ correo = 'admin@ejemplo.cl'; clave = 'Demo1234' } | ConvertTo-Json
-$token = (Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/auth/login -ContentType 'application/json' -Body $login).token
-Invoke-RestMethod http://localhost:8080/api/puntos -Headers @{ Authorization = "Bearer $token" }
+$token = (Invoke-RestMethod -Method Post -Uri http://localhost:8090/api/auth/login -ContentType 'application/json' -Body $login).token
+Invoke-RestMethod http://localhost:8090/api/puntos -Headers @{ Authorization = "Bearer $token" }
 ```
 
 Sin el encabezado `Authorization`, la misma petición responde 401. Los usuarios de prueba están en la sección de
@@ -174,7 +174,7 @@ anotan con su nombre (`spring.application.name`) y renuevan su registro cada 10 
 entre ellas, así que no necesita sus IP ni sus puertos y un servicio caído sale de la lista en segundos.
 
 - Panel: http://localhost:8761 (deben aparecer `API-GATEWAY`, `MS-USUARIOS`, `MS-CONTENIDO` y `MS-PROGRESO` en `UP`).
-- `GET http://localhost:8080/api/descubrimiento` responde `{"servicio":"codigourbano-gateway","registro":"eureka","servicios":[…]}`
+- `GET http://localhost:8090/api/descubrimiento` responde `{"servicio":"codigourbano-gateway","registro":"eureka","servicios":[…]}`
   con los servicios que Eureka tiene registrados. Con esa respuesta la app reconoce el gateway en la red sin que nadie
   escriba la IP.
 - Sin Eureka (por ejemplo, un servicio desde el IDE) todo funciona igual: el servicio reintenta registrarse y en el
@@ -234,7 +234,7 @@ La app lo envía en cada petición: `Authorization: Bearer <token>`.
 
 ## Endpoints
 
-Todas las rutas van a través del gateway (`http://localhost:8080`).
+Todas las rutas van a través del gateway (`http://localhost:8090`).
 
 ### ms-contenido (puntos y cápsulas)
 

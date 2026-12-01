@@ -2,7 +2,7 @@
 #   Encender:  docker compose up -d --build     (o .\demo\iniciar-todo.ps1, que además espera a que respondan)
 #   Apagar:    docker compose stop               Borrar los datos: docker compose down -v
 #
-# Hacia fuera solo se publica el gateway (8080): la app no conoce a los microservicios. BKD-08: cada servicio se
+# Hacia fuera solo se publica el gateway (8090): la app no conoce a los microservicios. BKD-08: cada servicio se
 # registra en Eureka y el gateway los encuentra por su nombre (lb://ms-contenido); el panel de Eureka queda en
 # http://localhost:8761. BKD-09: ms-progreso publica cada escaneo aceptado en Kafka y ms-contenido lo escucha. MySQL se publica solo en este
 # computador (127.0.0.1) para revisarlo con un cliente; el teléfono no puede llegar a él.
@@ -141,7 +141,7 @@ services:
       EUREKA_URL: http://eureka-server:8761/eureka/
     # 0.0.0.0: el teléfono conectado a la misma red (su punto de acceso) llega al gateway por la IP del computador
     ports:
-      - "0.0.0.0:8080:8080"
+      - "0.0.0.0:8090:8090"
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -152,7 +152,7 @@ services:
       ms-progreso:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\r\n\r\n\" >&3 && grep -q UP <&3'"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8090 && printf \"GET /actuator/health HTTP/1.0\r\n\r\n\" >&3 && grep -q UP <&3'"]
       interval: 5s
       timeout: 3s
       retries: 30

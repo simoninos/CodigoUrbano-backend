@@ -21,5 +21,5 @@ WORKDIR /app
 COPY --from=compilacion /src/target/*.jar app.jar
 # la hora de Chile para el ranking "este mes" y las fechas de los escaneos
 ENV JAVA_TOOL_OPTIONS="-Duser.timezone=America/Santiago"
-EXPOSE 8080
+EXPOSE 8090
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
