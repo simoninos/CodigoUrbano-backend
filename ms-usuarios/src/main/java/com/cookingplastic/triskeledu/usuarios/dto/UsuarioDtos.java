@@ -43,9 +43,20 @@ public final class UsuarioDtos {
     }
 
     // ACC-04: el login solo revisa que vengan los datos; si no calzan, responde 401 sin decir cuál falló (RN-19)
+    // SEG-05: desafio y atestacion son opcionales; los manda la app para verificar el teléfono (Key Attestation)
     public record LoginSolicitud(
             @NotBlank(message = MSG_CORREO) String correo,
-            @NotBlank(message = "Ingresa tu contraseña") String clave) {
+            @NotBlank(message = "Ingresa tu contraseña") String clave,
+            @Size(max = 100) String desafio,
+            @Size(max = 10) List<@Size(max = 8000) String> atestacion) {
+
+        public LoginSolicitud(String correo, String clave) {
+            this(correo, clave, null, null);
+        }
+    }
+
+    // SEG-05: desafío de un solo uso para crear la clave del teléfono
+    public record DesafioRespuesta(String desafio, long expiraEn) {
     }
 
     // ACC-05, paso 1

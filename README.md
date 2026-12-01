@@ -1,20 +1,27 @@
 # Backend de Aprendo IA Jugando en Santiago
 
-Backend propio de la app (BKD-01 a BKD-07 del ERS): tres microservicios en **Spring Boot 4.2** con **Java 21**,
-un **API Gateway** y una base **MySQL 8.4**. Todo corre en **Docker**: un contenedor por servicio.
+> Incluye **Eureka** (registro de servicios, `eureka-server/`, puerto 8761) y **Kafka** (eventos de escaneo entre `ms-progreso` y `ms-contenido`). Ver [Eureka y Kafka](#eureka-y-kafka-bkd-08-y-bkd-09).
+
+Backend propio de la app (BKD-01 a BKD-09 del ERS): tres microservicios en **Spring Boot 4.2** con **Java 21**,
+un **API Gateway**, un registro de servicios **Eureka**, un broker **Kafka** y una base **MySQL 8.4**. Todo corre en
+**Docker**: un contenedor por servicio.
 
 ```
 App Android (Retrofit)
-        │  http://IP-del-computador:8090 (teléfono en el punto de acceso) · http://10.0.2.2:8090 (emulador)
+        │  la app encuentra sola el gateway en la red (GET /api/descubrimiento) · Local: 10.0.2.2:8090 (emulador)
         ▼
-  api-gateway :8090 ──┬──▶ ms-usuarios  :8081 ──▶ MySQL triskeledu_usuarios
-                      ├──▶ ms-contenido :8082 ──▶ MySQL triskeledu_contenido
-                      └──▶ ms-progreso  :8083 ──▶ MySQL triskeledu_progreso
+  api-gateway :8090 ──┬──▶ lb://ms-usuarios  :8081 ──▶ MySQL triskeledu_usuarios
+        │             ├──▶ lb://ms-contenido :8082 ──▶ MySQL triskeledu_contenido
+        │             └──▶ lb://ms-progreso  :8083 ──▶ MySQL triskeledu_progreso
+        │                        │ escaneo aceptado          ▲ visitas por punto
+        ▼                        └──────▶ Kafka ─────────────┘ (ms-contenido escucha)
+  eureka-server :8761  ◀── todos se registran por nombre; el gateway busca ahí las instancias
 ```
 
 | Proyecto | Responsable | Qué hace |
 | --- | --- | --- |
-| `api-gateway` | Simón | Única entrada para la app; reenvía cada ruta a su servicio. No tiene lógica ni base |
+| `api-gateway` | Simón | Única entrada para la app; reenvía cada ruta a su servicio (por su nombre en Eureka) y responde `/api/descubrimiento`. No tiene lógica ni base |
+| `eureka-server` | Gabriel | Registro de servicios: cada servicio se anota con su nombre al encender (BKD-08) |
 | `ms-usuarios` | Gabriel | Registro, inicio de sesión con token, perfil, recuperación y solicitudes de creador (BKD-02) |
 | `ms-contenido` | Simón | Puntos de interés, cápsulas, códigos QR y activación (BKD-03) |
 | `ms-progreso` | Catalina | Escaneos, cápsulas vistas, selfies, comentarios y ranking (BKD-04) |
@@ -32,6 +39,7 @@ Cada servicio es dueño de su base: ninguno lee las tablas de otro. Cuando neces
   | `maven:3.9.16-eclipse-temurin-21` | Compilar y probar (Maven 3.9.16, JDK 21.0.12) |
   | `eclipse-temurin:21.0.12.1_1-jre` | Ejecutar cada servicio (solo Java 21.0.12) |
   | `mysql:8.4.9` | Base de datos |
+  | `apache/kafka:3.9.1` | Broker de eventos (modo KRaft, un nodo) |
 
 ## Cómo levantar los servicios
 
@@ -57,23 +65,26 @@ el gateway. La primera vez también se crean las tres bases (`mysql/init.sql`) y
 **3. Comprobar que está todo arriba:**
 
 ```powershell
-docker compose ps                                   # los 5 contenedores deben decir (healthy)
+docker compose ps                                   # los 7 contenedores deben decir (healthy)
 Invoke-RestMethod http://localhost:8090/actuator/health   # status: UP
 ```
 
 | Contenedor | Imagen | Puerto hacia fuera |
 | --- | --- | --- |
 | `triskeledu-mysql` | `mysql:8.4.9` | 3306, solo en este computador (127.0.0.1) |
+| `triskeledu-eureka` | `eureka-server/Dockerfile` | 8761, solo en este computador (panel de Eureka) |
+| `triskeledu-kafka` | `apache/kafka:3.9.1` | — |
 | `triskeledu-ms-usuarios` | `ms-usuarios/Dockerfile` | — |
 | `triskeledu-ms-contenido` | `ms-contenido/Dockerfile` | — |
 | `triskeledu-ms-progreso` | `ms-progreso/Dockerfile` | — |
 | `triskeledu-gateway` | `api-gateway/Dockerfile` | **8090**, en todas las redes (el teléfono entra por aquí) |
 
-Dentro de la red de Docker los servicios se encuentran por su nombre (`http://ms-contenido:8082`), y desde fuera
-solo se ve el gateway.
+Los servicios se registran en Eureka y el gateway los encuentra por su nombre (`lb://ms-contenido`): no conoce sus IP
+ni sus puertos. Desde fuera solo se ve el gateway.
 
-**4. Conectar la app.** En el emulador, la app ya apunta a `http://10.0.2.2:8090`. En un teléfono, escribe la IP
-que muestra `iniciar-todo.ps1` (o la de `ipconfig`) en la opción **Servidor** de la app. La guía con el celular como
+**4. Conectar la app.** No se escribe ninguna IP. En la opción **Servidor** de la app: con **Local** encendido usa el
+backend de este computador (emulador, o teléfono por USB con `adb reverse tcp:8090 tcp:8090`); con **Local**
+apagado la app busca sola el gateway en la red del celular y lo reconoce por `GET /api/descubrimiento`. La guía con el celular como
 punto de acceso está en [`demo/GUIA-DEMO.md`](demo/GUIA-DEMO.md).
 
 ### Comandos útiles
@@ -102,9 +113,9 @@ apaga el contenedor del servicio (`docker compose stop ms-progreso`) y ejecútal
 .\demo\probar-todo.ps1
 ```
 
-Corre las pruebas de los cuatro servicios dentro de Docker (etapa `pruebas` de cada `Dockerfile`), con Maven 3.9.16
+Corre las pruebas de los cinco proyectos dentro de Docker (etapa `pruebas` de cada `Dockerfile`), con Maven 3.9.16
 y Java 21.0.12, así que no hace falta tenerlos instalados. Usan H2 en memoria y no necesitan MySQL ni los servicios
-encendidos. Al final debe decir **"Todas las pruebas pasaron: 78 en los cuatro servicios"**. Si algo falla, muestra
+encendidos. Al final debe decir **"Todas las pruebas pasaron: 118 en los cinco proyectos"**. Si algo falla, muestra
 el servicio y las líneas del error.
 
 Para probar un solo servicio:
@@ -124,10 +135,11 @@ Cada servicio prueba sus reglas de negocio con Mockito y la API completa con Moc
 
 | Servicio | Pruebas |
 | --- | --- |
-| api-gateway | 3 (`ServicioCaidoFiltroTest`: 503 si un servicio no responde, EXC-06) |
-| ms-usuarios | 22 (`CuentaServiceTest`, `UsuariosApiTest`) |
-| ms-contenido | 29 (`PuntoServiceTest`, `CapsulaServiceTest`, `ContenidoApiTest`) |
-| ms-progreso | 24 (`EscaneoServiceTest`, `ReglasProgresoTest`, `ProgresoApiTest`) |
+| eureka-server | 2 (`EurekaServerApplicationTests`: el registro responde, BKD-08) |
+| api-gateway | 6 (`ServicioCaidoFiltroTest`: 503 si un servicio no responde, EXC-06; `DescubrimientoYRutasTest`: `lb://` y `/api/descubrimiento`, BKD-08) |
+| ms-usuarios | 33 (`CuentaServiceTest`, `UsuariosApiTest`, `VerificadorAtestacionTest`) |
+| ms-contenido | 36 (`PuntoServiceTest`, `CapsulaServiceTest`, `ContenidoApiTest`, `VisitasPorPuntoTest`, `VisitasApiTest`) |
+| ms-progreso | 41 (`EscaneoServiceTest`, `ReglasProgresoTest`, `ProgresoApiTest`, `SeguridadEscaneosTest`, `PublicadorEscaneosTest`) |
 
 ### 2. Prueba del sistema completo
 
@@ -154,10 +166,56 @@ Invoke-RestMethod http://localhost:8090/api/puntos -Headers @{ Authorization = "
 Sin el encabezado `Authorization`, la misma petición responde 401. Los usuarios de prueba están en la sección de
 ms-usuarios, más abajo.
 
+## Eureka y Kafka (BKD-08 y BKD-09)
+
+**Eureka (registro de servicios).** `eureka-server` es el registro: al encender, cada microservicio y el gateway se
+anotan con su nombre (`spring.application.name`) y renuevan su registro cada 10 s. El gateway enruta a
+`lb://ms-usuarios`, `lb://ms-contenido` y `lb://ms-progreso`: le pide a Eureka las instancias de ese nombre y reparte
+entre ellas, así que no necesita sus IP ni sus puertos y un servicio caído sale de la lista en segundos.
+
+- Panel: http://localhost:8761 (deben aparecer `API-GATEWAY`, `MS-USUARIOS`, `MS-CONTENIDO` y `MS-PROGRESO` en `UP`).
+- `GET http://localhost:8090/api/descubrimiento` responde `{"servicio":"codigourbano-gateway","registro":"eureka","servicios":[…]}`
+  con los servicios que Eureka tiene registrados. Con esa respuesta la app reconoce el gateway en la red sin que nadie
+  escriba la IP.
+- Sin Eureka (por ejemplo, un servicio desde el IDE) todo funciona igual: el servicio reintenta registrarse y en el
+  gateway se puede fijar una dirección con `USUARIOS_URL`, `CONTENIDO_URL` o `PROGRESO_URL`.
+
+**Dónde está cada cosa**
+
+| Pieza | Archivo |
+| --- | --- |
+| Servidor Eureka (puerto 8761) | `eureka-server/` (`EurekaServerApplication.java` con `@EnableEurekaServer`, `application.properties`, `Dockerfile`) |
+| Cliente Eureka de cada servicio | dependencia `spring-cloud-starter-netflix-eureka-client` en `api-gateway/pom.xml`, `ms-usuarios/pom.xml`, `ms-contenido/pom.xml` y `ms-progreso/pom.xml`; propiedades `eureka.*` al final de su `src/main/resources/application.properties` |
+| Rutas por nombre del gateway (`lb://…`) | `api-gateway/src/main/resources/application.properties` |
+| Descubrimiento para la app | `api-gateway/src/main/java/com/cookingplastic/triskeledu/gateway/DescubrimientoController.java` (`GET /api/descubrimiento`) |
+| Productor Kafka (escaneo aceptado) | `ms-progreso/src/main/java/com/cookingplastic/triskeledu/progreso/evento/PublicadorEscaneos.java`, enganchado en `model/ProgresoPunto.java` con `@EntityListeners` |
+| Consumidor Kafka (visitas por punto) | `ms-contenido/src/main/java/com/cookingplastic/triskeledu/contenido/evento/VisitasPorPunto.java` y `controller/VisitasController.java` (`GET /api/puntos/visitas`) |
+| Configuración Kafka | dependencia `spring-boot-starter-kafka` y propiedades `triskeledu.kafka.*` y `spring.kafka.*` en `ms-progreso` y `ms-contenido` |
+| Contenedores | servicios `eureka-server` y `kafka` en `docker-compose.yml` (variables `EUREKA_URL`, `KAFKA_HABILITADO` y `KAFKA_SERVIDORES`) |
+| Pruebas | `eureka-server/src/test/.../EurekaServerApplicationTests.java`, `api-gateway/src/test/.../DescubrimientoYRutasTest.java`, `ms-progreso/src/test/.../evento/PublicadorEscaneosTest.java`, `ms-contenido/src/test/.../evento/VisitasPorPuntoTest.java` y `controller/VisitasApiTest.java` |
+
+**Kafka (eventos).** Cuando `ms-progreso` guarda un escaneo nuevo y aceptado, publica un evento en el tópico
+`codigourbano.escaneos` (`PublicadorEscaneos`, con el punto como llave). `ms-contenido` lo escucha
+(`VisitasPorPunto`) y cuenta las visitas de cada punto: `GET /api/puntos/visitas` (con token). `ms-progreso` no llama a
+`ms-contenido` para avisar: publica el evento y quien lo necesita lo escucha. Las semillas de la carga inicial
+también se publican al encender, así que el conteo parte con esas visitas.
+
+- Se activa con `KAFKA_HABILITADO=true` (así viene en `docker-compose.yml`). Sin broker, o en las pruebas, queda apagado
+  y el escaneo se guarda igual.
+- Para ver los eventos: `docker exec triskeledu-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic codigourbano.escaneos --from-beginning`
+
 ## Token (BKD-05)
 
 `ms-usuarios` firma el token al iniciar sesión; los demás servicios solo lo verifican. Todos comparten la clave
 `triskeledu.jwt.secreto` (variable de entorno `JWT_SECRETO`, 32 caracteres o más).
+
+Variables de la seguridad de los escaneos (en `docker-compose.yml`; todas tienen un valor para la demo):
+
+| Variable | Servicio | Uso |
+| --- | --- | --- |
+| `QR_SECRETO` | ms-contenido, ms-progreso | Clave HMAC con que se firma el QR impreso (SEG-03). Si cambia, hay que volver a descargar los QR |
+| `INTEGRIDAD_MODO` | ms-progreso | `registrar` (por defecto): un escaneo sin la firma del teléfono se acepta y queda sospechoso. `estricto`: se rechaza con `APP_NO_VERIFICADA` (SEG-05) |
+| `FIRMA_APP` | ms-usuarios | SHA-256 del certificado con que se firma el APK (`almacen-claves/triskeledu.jks`). Key Attestation solo acepta la app firmada con él |
 
 | Campo | Valor |
 | --- | --- |
@@ -165,6 +223,7 @@ ms-usuarios, más abajo.
 | `sub` | id del usuario (el mismo UUID de Room) |
 | `rol` | `CLIENTE`, `CREADOR` o `ADMINISTRADOR` |
 | `exp` | vencimiento (EXC-07: al vencer, la app pide iniciar sesión de nuevo) |
+| `dispositivo` | clave pública del teléfono que pasó Key Attestation (SEG-05). No va si el teléfono no se verificó |
 
 La app lo envía en cada petición: `Authorization: Bearer <token>`.
 
@@ -196,6 +255,11 @@ Todas las rutas van a través del gateway (`http://localhost:8090`).
 | POST | `/api/capsulas/{id}/publicar` | Creador dueño | 200 |
 | POST | `/api/capsulas/{id}/retirar` | Creador dueño | 200, o 409 "Pide al administrador que lo desactive" (RN-21) |
 | DELETE | `/api/capsulas/{id}` | Creador dueño | 204; solo un borrador |
+
+**QR firmado (SEG-03).** La base guarda `TRISKEL-PI-001`, pero al administrador y al creador dueño de la cápsula del
+punto `codigoQr` les llega con la firma: `TRISKEL-PI-001.` + los 16 primeros caracteres del HMAC-SHA256 del código con
+`QR_SECRETO` (Base64url). Ese es el texto que se imprime en el QR. Los demás reciben el código sin firma, para no poder
+fabricar el QR de un lugar en que no estuvieron. `/api/puntos/qr/{codigo}` acepta las dos formas.
 
 Ejemplo de punto (mismos campos que `PuntoInteres.kt`, más el estado calculado):
 
@@ -237,7 +301,8 @@ Todos los servicios responden los errores con el mismo formato, para que la app 
 | Método | Ruta | Quién | Respuesta |
 | --- | --- | --- | --- |
 | POST | `/api/auth/registro` | Sin token | 201 con token. Con `quiereSerCreador: true`, sin token y `cuentaEnRevision: true` (RN-29) |
-| POST | `/api/auth/login` | Sin token | 200 con token, 401 "Correo o contraseña incorrectos" (RN-19). En revisión: sin token |
+| GET | `/api/auth/desafio` | Sin token | `{"desafio": "…", "expiraEn": …}`: 32 bytes al azar, sirven una vez y por 5 minutos (SEG-05) |
+| POST | `/api/auth/login` | Sin token | 200 con token, 401 "Correo o contraseña incorrectos" (RN-19). En revisión: sin token. Opcionales: `desafio` y `atestacion` (la cadena de certificados de Key Attestation, en Base64) |
 | POST | `/api/auth/recuperar` | Sin token | 202 siempre. El código de 6 dígitos queda en el log del servicio (no hay correo) |
 | POST | `/api/auth/restablecer` | Sin token | 204, o 400 "El código no es válido o ya venció" (15 min, 5 intentos) |
 | GET | `/api/usuarios/yo` | Todos | 200 con el perfil (P15) |
@@ -257,6 +322,13 @@ Ejemplo de sesión:
                "correo": "camila.explora@ejemplo.cl", "rol": "CLIENTE", "creadoEn": 1790866800000 } }
 ```
 
+**Key Attestation (SEG-05).** Si el inicio de sesión trae `desafio` y `atestacion`, `VerificadorAtestacion` revisa
+que cada certificado esté firmado por el siguiente y el último sea una de las raíces de Google
+(`src/main/resources/atestacion/raices-google.pem`), que el desafío sea el que se entregó, que la clave esté en el chip
+de seguridad, que el teléfono tenga el bootloader bloqueado y el arranque verificado, y que la clave la haya pedido
+`com.cookingplastic.triskeledu` firmada con `FIRMA_APP`. Si todo cuadra, la clave pública va en el claim
+`dispositivo` del token. Si algo falla, el inicio de sesión funciona igual, pero sin ese claim (queda en el log).
+
 Usuarios de prueba (los de `DatosPrueba.kt`, contraseña `Demo1234`): `camila.explora@ejemplo.cl` (cliente),
 `contenido@ejemplo.cl` (creador), `admin@ejemplo.cl` (administrador), `pendiente.demo@ejemplo.cl` (en revisión).
 
@@ -265,6 +337,7 @@ Usuarios de prueba (los de `DatosPrueba.kt`, contraseña `Demo1234`): `camila.ex
 | Método | Ruta | Quién | Respuesta |
 | --- | --- | --- | --- |
 | POST | `/api/escaneos/sincronizar` | Todos | Lista de filas de `progreso_puntos` → una `RespuestaRegistro` por fila (ESC-02, EXC-08) |
+| GET | `/api/escaneos/sospechosos` | Admin | 200: escaneos aceptados con algo raro (`sospecha`), el más reciente primero (SEG-02) |
 | GET | `/api/escaneos/existe?puntoId=` | Servicios | `{"existe": true}`. Lo usa ms-contenido antes de eliminar (RN-30) |
 | GET | `/api/progreso/yo` | Todos | 200: el progreso confirmado del usuario, para cargarlo en otro teléfono |
 | GET | `/api/progreso/vistas?puntoId=` | Creador, admin | `{"vistas": 4}`: veces que la cápsula se vio completa (P17-B) |
@@ -273,8 +346,13 @@ Usuarios de prueba (los de `DatosPrueba.kt`, contraseña `Demo1234`): `camila.ex
 | DELETE | `/api/comentarios/{id}` | Autor, admin | 204, 403 si es de otro |
 | GET | `/api/ranking?periodo=MES\|SIEMPRE` | Todos | 20 primeros con empates, y `miPosicion` aunque no esté entre ellos (LUG-06) |
 
-La sincronización revisa lo mismo que `ReglaSincronizacion.kt` en la app: el lugar existe (lo pregunta a
-ms-contenido), el usuario no lo tenía ya, y el escaneo se hizo a **100 m o menos**. Los puntos (10, 50 y 20) los
+La sincronización revisa, en este orden: el lugar existe (lo pregunta a ms-contenido), el usuario no lo tenía ya, la
+ubicación no venía de una app de GPS falso (`simulada`), el escaneo se hizo a **100 m o menos**, no hay un salto
+imposible desde su escaneo anterior (más de 1 km a más de 150 km/h), el `codigoQr` leído trae la firma correcta de ese
+lugar, y la `firma` del escaneo (ECDSA con la clave del claim `dispositivo`, sobre
+`id|puntoId|escaneadoEn|latitud|longitud|codigoQr|simulada`) es válida. Si no hay firma, depende de
+`INTEGRIDAD_MODO`. Un escaneo aceptado con la precisión siempre igual, la altitud en cero, 5 escaneos con la misma
+precisión o 6 en 10 minutos queda con `sospecha` (no se rechaza). Los puntos (10, 50 y 20) los
 calcula el servidor; no se aceptan los que mande el teléfono. Reenviar la misma fila con la cápsula vista o la
 selfie suma esos puntos una sola vez.
 
@@ -283,4 +361,5 @@ selfie suma esos puntos una sola vez.
   { "id": "e2", "aceptado": false, "motivo": "LEJOS" } ]
 ```
 
-`motivo` es uno de `LEJOS`, `DUPLICADO`, `LUGAR_DESCONOCIDO` o `TEXTO_INVALIDO` (`MotivoRechazo` de `ServidorApi.kt`).
+`motivo` es uno de `LEJOS`, `DUPLICADO`, `LUGAR_DESCONOCIDO`, `TEXTO_INVALIDO`, `UBICACION_SIMULADA`,
+`VELOCIDAD_IMPOSIBLE`, `QR_INVALIDO` o `APP_NO_VERIFICADA` (`MotivoRechazo` de `ServidorApi.kt`).

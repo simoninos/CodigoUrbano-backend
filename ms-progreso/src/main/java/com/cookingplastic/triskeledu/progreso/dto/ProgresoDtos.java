@@ -27,7 +27,21 @@ public final class ProgresoDtos {
             Double altitud,
             Long capsulaVistaEn,
             Long selfieEn,
-            @Size(max = 500) String selfieUri) {
+            @Size(max = 500) String selfieUri,
+            // SEG-01: la app marca la ubicación que viene de una app de GPS falso, y manda la precisión del GPS
+            Boolean simulada,
+            Double precision,
+            // SEG-03: el texto completo del QR leído, con su firma
+            @Size(max = 80) String codigoQr,
+            // SEG-05: firma ECDSA del escaneo con la clave del teléfono (FirmaEscaneo)
+            @Size(max = 200) String firma) {
+
+        // sin los campos de seguridad, como lo mandaba la app antes de la EP4 (y las pruebas de antes)
+        public EscaneoEnvio(String id, String puntoId, Long escaneadoEn, Double latitud, Double longitud, Double altitud,
+                            Long capsulaVistaEn, Long selfieEn, String selfieUri) {
+            this(id, puntoId, escaneadoEn, latitud, longitud, altitud, capsulaVistaEn, selfieEn, selfieUri,
+                    null, null, null, null);
+        }
     }
 
     // BKD-06: un comentario escrito sin conexión
@@ -66,6 +80,13 @@ public final class ProgresoDtos {
         public static ComentarioRespuesta desde(Comentario c, String username) {
             return new ComentarioRespuesta(c.getId(), c.getUsuarioId(), username, c.getPuntoId(), c.getTexto(),
                     c.getCreadoEn());
+        }
+    }
+
+    // SEG-02: un escaneo aceptado que el administrador debería revisar, con los motivos
+    public record EscaneoSospechoso(String id, String usuarioId, String puntoId, long escaneadoEn, String sospecha) {
+        public static EscaneoSospechoso desde(ProgresoPunto p) {
+            return new EscaneoSospechoso(p.getId(), p.getUsuarioId(), p.getPuntoId(), p.getEscaneadoEn(), p.getSospecha());
         }
     }
 

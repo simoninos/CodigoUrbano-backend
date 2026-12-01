@@ -12,6 +12,7 @@ import com.cookingplastic.triskeledu.contenido.model.Enums.EstadoCapsula;
 import com.cookingplastic.triskeledu.contenido.model.PuntoInteres;
 import com.cookingplastic.triskeledu.contenido.repository.CapsulaRepository;
 import com.cookingplastic.triskeledu.contenido.repository.PuntoInteresRepository;
+import com.cookingplastic.triskeledu.contenido.security.FirmaQr;
 import com.cookingplastic.triskeledu.contenido.security.UsuarioActual;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,11 +31,22 @@ public class PuntoService {
     private final PuntoInteresRepository puntos;
     private final CapsulaRepository capsulas;
     private final ProgresoCliente progreso;
+    private final FirmaQr firmaQr;
 
-    public PuntoService(PuntoInteresRepository puntos, CapsulaRepository capsulas, ProgresoCliente progreso) {
+    public PuntoService(PuntoInteresRepository puntos, CapsulaRepository capsulas, ProgresoCliente progreso,
+                        FirmaQr firmaQr) {
         this.puntos = puntos;
         this.capsulas = capsulas;
         this.progreso = progreso;
+        this.firmaQr = firmaQr;
+    }
+
+    // SEG-03: el QR firmado (el que se imprime) solo lo reciben el administrador y el creador dueño de la cápsula
+    // del lugar. El explorador recibe solo el código: si recibiera la firma, podría escanear sin ir al lugar
+    private PuntoRespuesta respuesta(PuntoInteres p, UsuarioActual u) {
+        boolean dueno = u.esCreador() && p.getCapsula() != null && u.id().equals(p.getCapsula().getCreadorId());
+        String codigo = p.getCodigoQr() == null ? null : (u.esAdministrador() || dueno ? firmaQr.firmar(p.getCodigoQr()) : p.getCodigoQr());
+        return PuntoRespuesta.desde(p, codigo);
     }
 
     // RN-15: el cliente ve los Activos; el creador, además los Sin cápsula; el administrador, todos
@@ -42,21 +54,21 @@ public class PuntoService {
     public List<PuntoRespuesta> listar(UsuarioActual u) {
         return puntos.findAllByOrderByNombreAsc().stream()
                 .filter(p -> puedeVer(p, u))
-                .map(PuntoRespuesta::desde)
+                .map(p -> respuesta(p, u))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public PuntoRespuesta obtener(String id, UsuarioActual u) {
-        return PuntoRespuesta.desde(visible(buscar(id), u));
+        return respuesta(visible(buscar(id), u), u);
     }
 
-    // ESC-01: el QR solo trae el código del punto (RN-11)
+    // ESC-01: el QR solo trae el código del punto (RN-11), con su firma desde la EP4 (SEG-03)
     @Transactional(readOnly = true)
     public PuntoRespuesta porCodigoQr(String codigo, UsuarioActual u) {
-        PuntoInteres p = puntos.findByCodigoQr(codigo)
+        PuntoInteres p = puntos.findByCodigoQr(FirmaQr.sinFirma(codigo))
                 .orElseThrow(() -> new NoEncontrado("Este código no es de Aprendo IA"));
-        return PuntoRespuesta.desde(visible(p, u));
+        return respuesta(visible(p, u), u);
     }
 
     // ADM-02: un punto nuevo nace Inactivo, o Sin cápsula si no trae una publicada (RN-22). El QR se genera al guardar
@@ -74,7 +86,7 @@ public class PuntoService {
         p.setCapsula(capsulaParaAsociar(s.capsulaId(), id));
         p.setActivo(false);
         p.setActualizadoEn(System.currentTimeMillis());
-        return PuntoRespuesta.desde(puntos.save(p));
+        return respuesta(puntos.save(p), u);
     }
 
     // ADM-05: editar un punto. Si se queda sin cápsula publicada, deja de estar activo (RN-22)
@@ -89,7 +101,7 @@ public class PuntoService {
             p.setActivo(false);
         }
         p.setActualizadoEn(System.currentTimeMillis());
-        return PuntoRespuesta.desde(puntos.save(p));
+        return respuesta(puntos.save(p), u);
     }
 
     // ADM-09 y RN-14: solo se activa un punto completo; desactivar no borra el progreso de nadie
@@ -105,7 +117,7 @@ public class PuntoService {
         }
         p.setActivo(activo);
         p.setActualizadoEn(System.currentTimeMillis());
-        return PuntoRespuesta.desde(puntos.save(p));
+        return respuesta(puntos.save(p), u);
     }
 
     // CRE-08 y ADM-07: asociar una cápsula. El creador solo usa las suyas y solo en puntos Sin cápsula (RN-28);
@@ -128,7 +140,7 @@ public class PuntoService {
         p.setCapsula(capsulaParaAsociar(capsulaId, puntoId));
         p.setActivo(false);
         p.setActualizadoEn(System.currentTimeMillis());
-        return PuntoRespuesta.desde(puntos.save(p));
+        return respuesta(puntos.save(p), u);
     }
 
     // ADM-06 y RN-30: solo se elimina si nadie lo ha escaneado. Su cápsula queda libre para otro punto
@@ -170,7 +182,9 @@ public class PuntoService {
     }
 
     // ADM-08: respeta el código pedido si está libre; si no viene, conserva el actual o genera el siguiente
-    private String codigoQrPara(String pedido, PuntoInteres actual) {
+    private String codigoQrPara(String conFirma, PuntoInteres actual) {
+        // la app reenvía el código firmado que recibió; en la base se guarda sin la firma (SEG-03)
+        String pedido = FirmaQr.sinFirma(conFirma);
         if (pedido == null || pedido.isBlank()) {
             return actual != null ? actual.getCodigoQr() : siguienteCodigoQr();
         }

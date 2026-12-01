@@ -19,7 +19,7 @@ Dentro de Docker, con el mismo Maven y Java de las imágenes (base H2 en memoria
 .\demo\probar-todo.ps1
 ```
 
-Termina con "Todas las pruebas pasaron: 78 en los cuatro servicios". Si se tiene el JDK 21 instalado, también
+Termina con "Todas las pruebas pasaron: 104 en los cuatro servicios". Si se tiene el JDK 21 instalado, también
 sirve `.\mvnw.cmd test` en cada carpeta.
 
 | Servicio | Pruebas |
@@ -55,7 +55,12 @@ docker compose logs -f ms-progreso
    por ejemplo `192.168.43.10` o `10.x.x.x`. El celular la asigna, así que puede cambiar cada vez.
 4. En la app, en **Iniciar sesión**, toca **"Servidor: …"** (abajo), escribe esa IP y toca **Guardar y probar**.
    Debe decir **"Guardado. El servidor responde"**. Sin puerto se usa el 8090.
-5. Inicia sesión normalmente.
+5. Inicia sesión normalmente. **Sin el servidor no se puede iniciar sesión**: la app dice "Necesitas conexión para
+   iniciar sesión". Si la conexión se pierde con la sesión abierta, aparece arriba la barra **"Sin conexión"**: se puede
+   seguir escaneando, pero no comentar ni editar.
+6. Los QR de los lugares se **descargan de nuevo** desde la edición del punto (administrador): ahora traen la firma
+   del servidor (`TRISKEL-PI-001.xxxxxxxxxxxxxxxx`) y uno impreso antes, sin firma, se rechaza al sincronizar
+   (`QR_INVALIDO`).
 
 Si dice "no responde":
 - El computador tiene que estar conectado a la red del celular, no a otra Wi-Fi.
@@ -85,7 +90,7 @@ Al final dice cuántos pasos dieron lo esperado: deben ser **18 correctos, 0 con
 | 7 | 14 puntos | El cliente ve solo los activos; el administrador vería los 16 (RN-15) |
 | 8 | Cliente crea punto → 403 | El rol lo revisa el **servidor**, no la app |
 | 9 | Admin crea punto → 201 | El código QR se genera solo (`TRISKEL-PI-017`); el punto nace sin cápsula, inactivo |
-| 10 | Lote de 4 escaneos | ms-progreso **le pide a ms-contenido** la ubicación de cada punto y revisa los 100 m: aceptado, duplicado, lejos y lugar desconocido (EXC-08) |
+| 10 | Lote de 5 escaneos | El administrador pide el **QR firmado** de La Moneda. ms-progreso **le pide a ms-contenido** la ubicación y el QR de cada punto: aceptado, duplicado, lejos, lugar desconocido y, en Sacramentinos con una firma inventada, QR inválido (EXC-08, SEG-03) |
 | 11 | 60 puntos | Los calcula el servidor (10 + 50); no se aceptan los que mande el teléfono |
 | 12 | Ranking | ms-progreso **le pide a ms-usuarios** los nombres; el usuario aparece en su posición aunque no esté arriba |
 | 13 | Comentario | Se guarda y se lista con el nombre de quien lo escribió |
@@ -141,7 +146,7 @@ docker compose down -v   # borra la base; la próxima vez parte con los datos de
 | `port is already allocated` (8090 o 3306) | Hay otro programa usando el puerto: ciérralo (por ejemplo, un servicio iniciado con `mvnw spring-boot:run`) |
 | Un contenedor no queda `healthy` | Mira su log: `docker compose logs ms-usuarios` |
 | La app en el celular no conecta | Sección 2b |
-| El paso 10 no da `LEJOS` | La base tiene datos viejos de otra versión: `docker compose down -v` y enciende de nuevo |
+| El paso 10 no da `LEJOS` o `QR_INVALIDO` | La base tiene datos viejos de otra versión: `docker compose down -v` y enciende de nuevo |
 
 ## Usuarios de prueba
 

@@ -92,17 +92,21 @@ $nuevo = Invoke-Api POST '/api/puntos' $punto -token $tAdmin -esperado 201
 Write-Paso '10. Escaneos hechos sin conexión, sincronizados en lote (ESC-02, EXC-08)'
 Write-Host '   ms-progreso le pide la ubicación del punto a ms-contenido y revisa los 100 m' -ForegroundColor Yellow
 $ahora = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+# SEG-03: el QR impreso lleva la firma del servidor; solo el administrador y el creador lo reciben firmado
+$qrMoneda = (Invoke-Api GET "/api/puntos/$LA_MONEDA" -token $tAdmin).codigoQr
+Write-Host "   QR firmado de La Moneda: $qrMoneda" -ForegroundColor Yellow
 $lote = @(
-    @{ id = [guid]::NewGuid().ToString(); puntoId = $LA_MONEDA; escaneadoEn = $ahora - 60000; latitud = -33.44300; longitud = -70.65388; altitud = 537; capsulaVistaEn = $ahora - 30000 },
-    @{ id = [guid]::NewGuid().ToString(); puntoId = $LA_MONEDA; escaneadoEn = $ahora - 1000; latitud = -33.44300; longitud = -70.65388; altitud = 537 },
+    @{ id = [guid]::NewGuid().ToString(); puntoId = $LA_MONEDA; escaneadoEn = $ahora - 60000; latitud = -33.44300; longitud = -70.65388; altitud = 537; capsulaVistaEn = $ahora - 30000; codigoQr = $qrMoneda; precision = 6.5 },
+    @{ id = [guid]::NewGuid().ToString(); puntoId = $LA_MONEDA; escaneadoEn = $ahora - 1000; latitud = -33.44300; longitud = -70.65388; altitud = 537; codigoQr = $qrMoneda },
     @{ id = [guid]::NewGuid().ToString(); puntoId = $SACRAMENTINOS; escaneadoEn = $ahora; latitud = -33.4378; longitud = -70.6505; altitud = 560 },
-    @{ id = [guid]::NewGuid().ToString(); puntoId = 'no-existe'; escaneadoEn = $ahora; latitud = -33.4; longitud = -70.6; altitud = 0 }
+    @{ id = [guid]::NewGuid().ToString(); puntoId = 'no-existe'; escaneadoEn = $ahora; latitud = -33.4; longitud = -70.6; altitud = 0 },
+    @{ id = [guid]::NewGuid().ToString(); puntoId = $SACRAMENTINOS; escaneadoEn = $ahora + 1000; latitud = -33.451344; longitud = -70.649306; altitud = 555; codigoQr = 'TRISKEL-PI-009.firmaInventada'; precision = 8 }
 )
 $r = Invoke-Api POST '/api/escaneos/sincronizar' $lote -token $tNuevo
 $obtenido = ($r | ForEach-Object { if ($_.aceptado) { 'ACEPTADO' } else { $_.motivo } }) -join ' | '
-$esperadoLote = 'ACEPTADO | DUPLICADO | LEJOS | LUGAR_DESCONOCIDO'
+$esperadoLote = 'ACEPTADO | DUPLICADO | LEJOS | LUGAR_DESCONOCIDO | QR_INVALIDO'
 if ($obtenido -eq $esperadoLote) { $script:ok++ } else { $script:fallas++ }
-Write-Host "   La Moneda a 7 m: aceptado | La Moneda otra vez: duplicado | Sacramentinos a 1,5 km: lejos | punto borrado" -ForegroundColor Yellow
+Write-Host "   La Moneda a 7 m: aceptado | La Moneda otra vez: duplicado | Sacramentinos a 1,5 km: lejos | punto borrado | en Sacramentinos con la firma inventada: QR inválido" -ForegroundColor Yellow
 Write-Host "   resultado: $obtenido" -ForegroundColor $(if ($obtenido -eq $esperadoLote) { 'Green' } else { 'Red' })
 
 Write-Paso '11. Los puntos los calcula el servidor: escaneo 10 + cápsula 50 = 60'

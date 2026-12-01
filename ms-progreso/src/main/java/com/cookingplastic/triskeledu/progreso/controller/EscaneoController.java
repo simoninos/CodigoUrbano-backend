@@ -1,6 +1,7 @@
 package com.cookingplastic.triskeledu.progreso.controller;
 
 import com.cookingplastic.triskeledu.progreso.dto.ProgresoDtos.EscaneoEnvio;
+import com.cookingplastic.triskeledu.progreso.dto.ProgresoDtos.EscaneoSospechoso;
 import com.cookingplastic.triskeledu.progreso.dto.ProgresoDtos.ExisteRespuesta;
 import com.cookingplastic.triskeledu.progreso.dto.ProgresoDtos.RespuestaRegistro;
 import com.cookingplastic.triskeledu.progreso.security.UsuarioActual;
@@ -33,6 +34,12 @@ public class EscaneoController {
     public List<RespuestaRegistro> sincronizar(@RequestBody @Size(max = 200) List<@Valid EscaneoEnvio> envios,
                                                @AuthenticationPrincipal Jwt jwt) {
         return escaneos.sincronizar(envios, UsuarioActual.desde(jwt), jwt.getTokenValue());
+    }
+
+    // SEG-02: los escaneos aceptados que quedaron marcados como sospechosos. Solo el administrador
+    @GetMapping("/sospechosos")
+    public List<EscaneoSospechoso> sospechosos(@AuthenticationPrincipal Jwt jwt) {
+        return escaneos.sospechosos(UsuarioActual.desde(jwt));
     }
 
     // RN-30: {"existe": true} si alguien escaneó el punto

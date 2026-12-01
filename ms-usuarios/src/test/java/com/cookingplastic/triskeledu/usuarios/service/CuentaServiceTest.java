@@ -21,11 +21,14 @@ import com.cookingplastic.triskeledu.usuarios.model.Usuario;
 import com.cookingplastic.triskeledu.usuarios.repository.CodigoRecuperacionRepository;
 import com.cookingplastic.triskeledu.usuarios.repository.PreferenciasRepository;
 import com.cookingplastic.triskeledu.usuarios.repository.UsuarioRepository;
+import com.cookingplastic.triskeledu.usuarios.security.Desafios;
 import com.cookingplastic.triskeledu.usuarios.security.GeneradorToken;
+import com.cookingplastic.triskeledu.usuarios.security.VerificadorAtestacion;
 import com.cookingplastic.triskeledu.usuarios.security.GeneradorToken.TokenEmitido;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +51,8 @@ class CuentaServiceTest {
     CodigoRecuperacionRepository codigos;
     @Mock
     GeneradorToken tokens;
+    @Mock
+    VerificadorAtestacion atestacion;
 
     private final BCryptPasswordEncoder claves = new BCryptPasswordEncoder(4);
     private final Clock reloj = Clock.fixed(Instant.ofEpochMilli(AHORA), ZoneOffset.UTC);
@@ -55,7 +60,7 @@ class CuentaServiceTest {
 
     @BeforeEach
     void preparar() {
-        servicio = new CuentaService(usuarios, preferencias, codigos, claves, tokens, reloj);
+        servicio = new CuentaService(usuarios, preferencias, codigos, claves, tokens, reloj, new Desafios(reloj), atestacion);
         lenient().when(tokens.emitir(any())).thenReturn(new TokenEmitido("token-de-prueba", AHORA + 1000));
         lenient().when(usuarios.save(any())).thenAnswer(i -> i.getArgument(0));
     }
@@ -113,6 +118,37 @@ class CuentaServiceTest {
         when(usuarios.findByCorreo("camila@ejemplo.cl")).thenReturn(Optional.of(usuario("Demo1234")));
 
         assertThat(servicio.iniciarSesion(new LoginSolicitud("Camila@Ejemplo.cl", "Demo1234")).token()).isEqualTo("token-de-prueba");
+    }
+
+    // ---------- SEG-05: Key Attestation al iniciar sesión ----------
+
+    @Test
+    void login_conAtestacionValida_ponLaClaveDelTelefonoEnElToken() {
+        Usuario u = usuario("Demo1234");
+        when(usuarios.findByCorreo("camila@ejemplo.cl")).thenReturn(Optional.of(u));
+        String desafio = servicio.nuevoDesafio().desafio();
+        List<String> cadena = List.of("hoja", "raiz");
+        when(atestacion.verificar(cadena, desafio)).thenReturn(new VerificadorAtestacion.Resultado(true, "clave-del-telefono", null));
+        when(tokens.emitir(u, "clave-del-telefono")).thenReturn(new TokenEmitido("token-verificado", AHORA + 1000));
+
+        assertThat(servicio.iniciarSesion(new LoginSolicitud("camila@ejemplo.cl", "Demo1234", desafio, cadena)).token())
+                .isEqualTo("token-verificado");
+    }
+
+    @Test
+    void login_conUnDesafioInventadoOYaUsado_entraSinVerificarElTelefono() {
+        Usuario u = usuario("Demo1234");
+        when(usuarios.findByCorreo("camila@ejemplo.cl")).thenReturn(Optional.of(u));
+        String desafio = servicio.nuevoDesafio().desafio();
+        lenient().when(atestacion.verificar(any(), any())).thenReturn(new VerificadorAtestacion.Resultado(true, "clave", null));
+        when(tokens.emitir(u, "clave")).thenReturn(new TokenEmitido("token-verificado", AHORA + 1000));
+
+        servicio.iniciarSesion(new LoginSolicitud("camila@ejemplo.cl", "Demo1234", desafio, List.of("hoja", "raiz")));
+        // el mismo desafío por segunda vez, y uno que el servidor nunca dio
+        assertThat(servicio.iniciarSesion(new LoginSolicitud("camila@ejemplo.cl", "Demo1234", desafio, List.of("hoja", "raiz"))).token())
+                .isEqualTo("token-de-prueba");
+        assertThat(servicio.iniciarSesion(new LoginSolicitud("camila@ejemplo.cl", "Demo1234", "inventado", List.of("hoja", "raiz"))).token())
+                .isEqualTo("token-de-prueba");
     }
 
     @Test

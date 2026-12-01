@@ -17,6 +17,7 @@ import com.cookingplastic.triskeledu.progreso.model.Enums.MotivoRechazo;
 import com.cookingplastic.triskeledu.progreso.model.Enums.Rol;
 import com.cookingplastic.triskeledu.progreso.model.ProgresoPunto;
 import com.cookingplastic.triskeledu.progreso.repository.ProgresoRepository;
+import com.cookingplastic.triskeledu.progreso.security.PoliticaEscaneos;
 import com.cookingplastic.triskeledu.progreso.security.UsuarioActual;
 import java.time.Clock;
 import java.time.Instant;
@@ -37,7 +38,10 @@ class EscaneoServiceTest {
     private static final long AHORA = 1_795_000_000_000L;
     private static final UsuarioActual CAMILA = new UsuarioActual("camila", Rol.CLIENTE);
     // La Moneda
-    private static final UbicacionPunto MONEDA = new UbicacionPunto("p-moneda", "Palacio de La Moneda", -33.44294, -70.65388);
+    private static final UbicacionPunto MONEDA = new UbicacionPunto("p-moneda", "Palacio de La Moneda", -33.44294, -70.65388, "TRISKEL-PI-001");
+    // SEG-03: el QR impreso de La Moneda, firmado con la clave de las pruebas
+    static final PoliticaEscaneos POLITICA = new PoliticaEscaneos("clave-qr-pruebas", "registrar");
+    static final String QR_MONEDA = POLITICA.firmaQr().firmar("TRISKEL-PI-001");
 
     @Mock
     ProgresoRepository progreso;
@@ -48,14 +52,20 @@ class EscaneoServiceTest {
 
     @BeforeEach
     void preparar() {
-        servicio = new EscaneoService(progreso, contenido, Clock.fixed(Instant.ofEpochMilli(AHORA), ZoneOffset.UTC));
+        servicio = new EscaneoService(progreso, contenido, Clock.fixed(Instant.ofEpochMilli(AHORA), ZoneOffset.UTC), POLITICA);
         lenient().when(progreso.findById(anyString())).thenReturn(Optional.empty());
         lenient().when(progreso.findByUsuarioIdAndPuntoId(anyString(), anyString())).thenReturn(Optional.empty());
         lenient().when(contenido.punto("p-moneda", "token")).thenReturn(Optional.of(MONEDA));
     }
 
     private static EscaneoEnvio escaneo(String id, double lat, double lon, Long capsula, Long selfie) {
-        return new EscaneoEnvio(id, "p-moneda", AHORA - 60_000, lat, lon, 537.0, capsula, selfie, null);
+        return conQr(new EscaneoEnvio(id, "p-moneda", AHORA - 60_000, lat, lon, 537.0, capsula, selfie, null));
+    }
+
+    // el mismo escaneo, con el QR de La Moneda leído
+    static EscaneoEnvio conQr(EscaneoEnvio e) {
+        return new EscaneoEnvio(e.id(), e.puntoId(), e.escaneadoEn(), e.latitud(), e.longitud(), e.altitud(),
+                e.capsulaVistaEn(), e.selfieEn(), e.selfieUri(), false, 12.0, QR_MONEDA, null);
     }
 
     @Test
@@ -90,8 +100,8 @@ class EscaneoServiceTest {
 
     @Test
     void dosEscaneosDelMismoLugar_ganaElMasAntiguo_yElOtroEsDuplicado() {
-        EscaneoEnvio nuevo = new EscaneoEnvio("nuevo", "p-moneda", AHORA - 1000, -33.44294, -70.65388, 0.0, null, null, null);
-        EscaneoEnvio antiguo = new EscaneoEnvio("antiguo", "p-moneda", AHORA - 9000, -33.44294, -70.65388, 0.0, null, null, null);
+        EscaneoEnvio nuevo = conQr(new EscaneoEnvio("nuevo", "p-moneda", AHORA - 1000, -33.44294, -70.65388, 0.0, null, null, null));
+        EscaneoEnvio antiguo = conQr(new EscaneoEnvio("antiguo", "p-moneda", AHORA - 9000, -33.44294, -70.65388, 0.0, null, null, null));
 
         List<RespuestaRegistro> r = servicio.sincronizar(List.of(nuevo, antiguo), CAMILA, "token");
 
@@ -141,7 +151,7 @@ class EscaneoServiceTest {
 
     @Test
     void unaFechaDelFuturo_quedaEnLaHoraDelServidor() {
-        EscaneoEnvio futuro = new EscaneoEnvio("e1", "p-moneda", AHORA + 86_400_000, -33.44294, -70.65388, 0.0, null, null, null);
+        EscaneoEnvio futuro = conQr(new EscaneoEnvio("e1", "p-moneda", AHORA + 86_400_000, -33.44294, -70.65388, 0.0, null, null, null));
 
         servicio.sincronizar(List.of(futuro), CAMILA, "token");
 

@@ -1,5 +1,6 @@
 package com.cookingplastic.triskeledu.usuarios.controller;
 
+import com.cookingplastic.triskeledu.usuarios.dto.UsuarioDtos.DesafioRespuesta;
 import com.cookingplastic.triskeledu.usuarios.dto.UsuarioDtos.LoginSolicitud;
 import com.cookingplastic.triskeledu.usuarios.dto.UsuarioDtos.MensajeRespuesta;
 import com.cookingplastic.triskeledu.usuarios.dto.UsuarioDtos.RecuperarSolicitud;
@@ -10,6 +11,7 @@ import com.cookingplastic.triskeledu.usuarios.service.CuentaService;
 import jakarta.validation.Valid;
 import java.net.URI;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,6 +40,13 @@ public class AuthController {
     @PostMapping("/login")
     public SesionRespuesta iniciarSesion(@Valid @RequestBody LoginSolicitud solicitud) {
         return cuentas.iniciarSesion(solicitud);
+    }
+
+    // SEG-05: desafío de un solo uso (5 minutos) para la Key Attestation del inicio de sesión
+    @GetMapping("/desafio")
+    public DesafioRespuesta desafio() {
+        var d = cuentas.nuevoDesafio();
+        return new DesafioRespuesta(d.desafio(), d.expiraEn());
     }
 
     // ACC-05 paso 1: siempre 202, exista o no la cuenta

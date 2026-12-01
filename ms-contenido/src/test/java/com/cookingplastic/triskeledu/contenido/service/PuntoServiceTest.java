@@ -21,6 +21,7 @@ import com.cookingplastic.triskeledu.contenido.model.Enums.TipoPuntoInteres;
 import com.cookingplastic.triskeledu.contenido.model.PuntoInteres;
 import com.cookingplastic.triskeledu.contenido.repository.CapsulaRepository;
 import com.cookingplastic.triskeledu.contenido.repository.PuntoInteresRepository;
+import com.cookingplastic.triskeledu.contenido.security.FirmaQr;
 import com.cookingplastic.triskeledu.contenido.security.UsuarioActual;
 import java.util.List;
 import java.util.Optional;
@@ -38,6 +39,7 @@ class PuntoServiceTest {
     private static final UsuarioActual ADMIN = new UsuarioActual("admin-1", Rol.ADMINISTRADOR);
     private static final UsuarioActual CREADOR = new UsuarioActual("creador-1", Rol.CREADOR);
     private static final UsuarioActual CLIENTE = new UsuarioActual("cliente-1", Rol.CLIENTE);
+    private static final FirmaQr FIRMA = new FirmaQr("clave-qr-pruebas");
 
     @Mock
     PuntoInteresRepository puntos;
@@ -50,7 +52,7 @@ class PuntoServiceTest {
 
     @BeforeEach
     void preparar() {
-        servicio = new PuntoService(puntos, capsulas, progreso);
+        servicio = new PuntoService(puntos, capsulas, progreso, FIRMA);
     }
 
     @Test
@@ -72,7 +74,8 @@ class PuntoServiceTest {
 
         PuntoRespuesta creado = servicio.crear(solicitud(null, null), ADMIN);
 
-        assertThat(creado.codigoQr()).isEqualTo("TRISKEL-PI-017");
+        // el administrador recibe el código firmado, que es el que se imprime (SEG-03)
+        assertThat(creado.codigoQr()).isEqualTo(FIRMA.firmar("TRISKEL-PI-017"));
         assertThat(creado.estado()).isEqualTo(EstadoAdminPunto.SIN_CAPSULA);
         assertThat(creado.activo()).isFalse();
     }
@@ -171,6 +174,39 @@ class PuntoServiceTest {
     private static PuntoSolicitud solicitud(String codigoQr, String capsulaId) {
         return new PuntoSolicitud(null, "Plaza de prueba", null, TipoPuntoInteres.MONUMENTO, -33.44, -70.65, 540.0,
                 "android.resource://imagen", null, codigoQr, capsulaId);
+    }
+
+    // ---------- SEG-03: quién recibe el QR firmado ----------
+
+    @Test
+    void elQrFirmado_soloLoVenElAdministradorYElCreadorDueno() {
+        PuntoInteres moneda = punto("001", capsula("c1", EstadoCapsula.PUBLICADA, "creador-1"), true);
+        when(puntos.findById("001")).thenReturn(Optional.of(moneda));
+        UsuarioActual otroCreador = new UsuarioActual("creador-2", Rol.CREADOR);
+
+        assertThat(servicio.obtener("001", ADMIN).codigoQr()).isEqualTo(FIRMA.firmar("TRISKEL-PI-001"));
+        assertThat(servicio.obtener("001", CREADOR).codigoQr()).isEqualTo(FIRMA.firmar("TRISKEL-PI-001"));
+        assertThat(servicio.obtener("001", otroCreador).codigoQr()).isEqualTo("TRISKEL-PI-001");
+        assertThat(servicio.obtener("001", CLIENTE).codigoQr()).isEqualTo("TRISKEL-PI-001");
+    }
+
+    @Test
+    void buscarPorElQrImpreso_usaElCodigoSinLaFirma() {
+        PuntoInteres moneda = punto("001", capsula("c1", EstadoCapsula.PUBLICADA, "otro"), true);
+        when(puntos.findByCodigoQr("TRISKEL-PI-001")).thenReturn(Optional.of(moneda));
+
+        assertThat(servicio.porCodigoQr(FIRMA.firmar("TRISKEL-PI-001"), CLIENTE).id()).isEqualTo("001");
+    }
+
+    @Test
+    void editarConElCodigoFirmado_guardaElCodigoSinFirma() {
+        PuntoInteres moneda = punto("001", null, false);
+        when(puntos.findById("001")).thenReturn(Optional.of(moneda));
+        when(puntos.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        servicio.actualizar("001", solicitud(FIRMA.firmar("TRISKEL-PI-001"), null), ADMIN);
+
+        assertThat(moneda.getCodigoQr()).isEqualTo("TRISKEL-PI-001");
     }
 
     private static Capsula capsula(String id, EstadoCapsula estado, String creadorId) {

@@ -16,8 +16,12 @@ import org.springframework.web.client.RestClientException;
 @Component
 public class ContenidoCliente {
 
-    // Solo los campos que se usan de la respuesta de GET /api/puntos/{id}
-    public record UbicacionPunto(String id, String nombre, double latitud, double longitud) {
+    // Solo los campos que se usan de la respuesta de GET /api/puntos/{id}. codigoQr (SEG-03): el código del lugar,
+    // con o sin firma según el rol de quien pregunta; se compara sin la firma
+    public record UbicacionPunto(String id, String nombre, double latitud, double longitud, String codigoQr) {
+        public UbicacionPunto(String id, String nombre, double latitud, double longitud) {
+            this(id, nombre, latitud, longitud, null);
+        }
     }
 
     private final RestClient cliente;

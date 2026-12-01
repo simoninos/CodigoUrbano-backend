@@ -15,7 +15,11 @@ import com.cookingplastic.triskeledu.usuarios.model.Usuario;
 import com.cookingplastic.triskeledu.usuarios.repository.CodigoRecuperacionRepository;
 import com.cookingplastic.triskeledu.usuarios.repository.PreferenciasRepository;
 import com.cookingplastic.triskeledu.usuarios.repository.UsuarioRepository;
+import com.cookingplastic.triskeledu.usuarios.security.Desafios;
 import com.cookingplastic.triskeledu.usuarios.security.GeneradorToken;
+import com.cookingplastic.triskeledu.usuarios.security.VerificadorAtestacion;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.cookingplastic.triskeledu.usuarios.security.GeneradorToken.TokenEmitido;
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -33,6 +37,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @Service
 public class CuentaService {
 
+    private static final Logger LOG = LoggerFactory.getLogger(CuentaService.class);
+
     private static final Logger log = LoggerFactory.getLogger(CuentaService.class);
 
     public static final String CREDENCIALES_INCORRECTAS = "Correo o contraseña incorrectos";
@@ -49,8 +55,14 @@ public class CuentaService {
     // hash de relleno: se compara aunque el correo no exista, para que la respuesta tarde lo mismo (RN-19)
     private final String hashRelleno;
 
+    private final Desafios desafios;
+    private final VerificadorAtestacion atestacion;
+
     public CuentaService(UsuarioRepository usuarios, PreferenciasRepository preferencias,
-                         CodigoRecuperacionRepository codigos, PasswordEncoder claves, GeneradorToken tokens, Clock reloj) {
+                         CodigoRecuperacionRepository codigos, PasswordEncoder claves, GeneradorToken tokens, Clock reloj,
+                         Desafios desafios, VerificadorAtestacion atestacion) {
+        this.desafios = desafios;
+        this.atestacion = atestacion;
         this.usuarios = usuarios;
         this.preferencias = preferencias;
         this.codigos = codigos;
@@ -102,15 +114,40 @@ public class CuentaService {
         if (encontrado.isEmpty() || !claveCorrecta) {
             throw new NoAutorizado(CREDENCIALES_INCORRECTAS);
         }
-        return sesion(encontrado.get());
+        return sesion(encontrado.get(), dispositivoVerificado(s));
+    }
+
+    // SEG-05: la clave del teléfono, si la cadena de Key Attestation es válida para el desafío que se le dio.
+    // Si no, se entra igual: el token va sin "dispositivo" y ms-progreso decide según INTEGRIDAD_MODO
+    private String dispositivoVerificado(LoginSolicitud s) {
+        if (s.atestacion() == null || s.atestacion().isEmpty()) {
+            LOG.info("Inicio de sesión sin atestación");
+            return null;
+        }
+        if (!desafios.consumir(s.desafio())) {
+            LOG.info("Atestación rechazada: el desafío no existe o venció");
+            return null;
+        }
+        VerificadorAtestacion.Resultado r = atestacion.verificar(s.atestacion(), s.desafio());
+        LOG.info(r.verificada() ? "Teléfono verificado con Key Attestation" : "Atestación rechazada: {}", r.motivo());
+        return r.verificada() ? r.clavePublica() : null;
+    }
+
+    // SEG-05: GET /api/auth/desafio
+    public Desafios.Emitido nuevoDesafio() {
+        return desafios.emitir();
+    }
+
+    SesionRespuesta sesion(Usuario u) {
+        return sesion(u, null);
     }
 
     // RN-29: con la solicitud pendiente no se entrega token; la app muestra P23 y consulta de nuevo iniciando sesión
-    SesionRespuesta sesion(Usuario u) {
+    SesionRespuesta sesion(Usuario u, String dispositivo) {
         if (u.enRevision()) {
             return new SesionRespuesta(null, null, true, UsuarioRespuesta.desde(u));
         }
-        TokenEmitido token = tokens.emitir(u);
+        TokenEmitido token = dispositivo == null ? tokens.emitir(u) : tokens.emitir(u, dispositivo);
         return new SesionRespuesta(token.valor(), token.expiraEn(), false, UsuarioRespuesta.desde(u));
     }
 

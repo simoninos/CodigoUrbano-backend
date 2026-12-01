@@ -28,16 +28,25 @@ public class GeneradorToken {
     }
 
     public TokenEmitido emitir(Usuario usuario) {
+        return emitir(usuario, null);
+    }
+
+    // SEG-05: dispositivo es la clave pública del teléfono que pasó Key Attestation; ms-progreso revisa con ella
+    // la firma de cada escaneo. null si el teléfono no se verificó
+    public TokenEmitido emitir(Usuario usuario, String dispositivo) {
         Instant ahora = Instant.now();
         Instant expira = ahora.plus(vigencia);
-        JwtClaimsSet datos = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder constructor = JwtClaimsSet.builder()
                 .issuer("ms-usuarios")
                 .subject(usuario.getId())
                 .claim("rol", usuario.getRol().name())
                 .claim("username", usuario.getUsername())
                 .issuedAt(ahora)
-                .expiresAt(expira)
-                .build();
+                .expiresAt(expira);
+        if (dispositivo != null) {
+            constructor.claim("dispositivo", dispositivo);
+        }
+        JwtClaimsSet datos = constructor.build();
         JwsHeader cabecera = JwsHeader.with(MacAlgorithm.HS256).build();
         String valor = codificador.encode(JwtEncoderParameters.from(cabecera, datos)).getTokenValue();
         return new TokenEmitido(valor, expira.toEpochMilli());
