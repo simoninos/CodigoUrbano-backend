@@ -1,5 +1,7 @@
 # Backend de Aprendo IA Jugando en Santiago
 
+> Incluye **Eureka** (registro de servicios, `eureka-server/`, puerto 8761) y **Kafka** (eventos de escaneo entre `ms-progreso` y `ms-contenido`). Ver [Eureka y Kafka](#eureka-y-kafka-bkd-08-y-bkd-09).
+
 Backend propio de la app (BKD-01 a BKD-09 del ERS): tres microservicios en **Spring Boot 4.2** con **Java 21**,
 un **API Gateway**, un registro de servicios **Eureka**, un broker **Kafka** y una base **MySQL 8.4**. Todo corre en
 **Docker**: un contenedor por servicio.
@@ -177,6 +179,20 @@ entre ellas, así que no necesita sus IP ni sus puertos y un servicio caído sal
   escriba la IP.
 - Sin Eureka (por ejemplo, un servicio desde el IDE) todo funciona igual: el servicio reintenta registrarse y en el
   gateway se puede fijar una dirección con `USUARIOS_URL`, `CONTENIDO_URL` o `PROGRESO_URL`.
+
+**Dónde está cada cosa**
+
+| Pieza | Archivo |
+| --- | --- |
+| Servidor Eureka (puerto 8761) | `eureka-server/` (`EurekaServerApplication.java` con `@EnableEurekaServer`, `application.properties`, `Dockerfile`) |
+| Cliente Eureka de cada servicio | dependencia `spring-cloud-starter-netflix-eureka-client` en `api-gateway/pom.xml`, `ms-usuarios/pom.xml`, `ms-contenido/pom.xml` y `ms-progreso/pom.xml`; propiedades `eureka.*` al final de su `src/main/resources/application.properties` |
+| Rutas por nombre del gateway (`lb://…`) | `api-gateway/src/main/resources/application.properties` |
+| Descubrimiento para la app | `api-gateway/src/main/java/com/cookingplastic/triskeledu/gateway/DescubrimientoController.java` (`GET /api/descubrimiento`) |
+| Productor Kafka (escaneo aceptado) | `ms-progreso/src/main/java/com/cookingplastic/triskeledu/progreso/evento/PublicadorEscaneos.java`, enganchado en `model/ProgresoPunto.java` con `@EntityListeners` |
+| Consumidor Kafka (visitas por punto) | `ms-contenido/src/main/java/com/cookingplastic/triskeledu/contenido/evento/VisitasPorPunto.java` y `controller/VisitasController.java` (`GET /api/puntos/visitas`) |
+| Configuración Kafka | dependencia `spring-boot-starter-kafka` y propiedades `triskeledu.kafka.*` y `spring.kafka.*` en `ms-progreso` y `ms-contenido` |
+| Contenedores | servicios `eureka-server` y `kafka` en `docker-compose.yml` (variables `EUREKA_URL`, `KAFKA_HABILITADO` y `KAFKA_SERVIDORES`) |
+| Pruebas | `eureka-server/src/test/.../EurekaServerApplicationTests.java`, `api-gateway/src/test/.../DescubrimientoYRutasTest.java`, `ms-progreso/src/test/.../evento/PublicadorEscaneosTest.java`, `ms-contenido/src/test/.../evento/VisitasPorPuntoTest.java` y `controller/VisitasApiTest.java` |
 
 **Kafka (eventos).** Cuando `ms-progreso` guarda un escaneo nuevo y aceptado, publica un evento en el tópico
 `codigourbano.escaneos` (`PublicadorEscaneos`, con el punto como llave). `ms-contenido` lo escucha
