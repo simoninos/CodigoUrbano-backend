@@ -1,7 +1,9 @@
 package com.cookingplastic.triskeledu.progreso.model;
 
+import com.cookingplastic.triskeledu.progreso.evento.PublicadorEscaneos;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
@@ -10,6 +12,8 @@ import jakarta.persistence.UniqueConstraint;
 // Tabla progreso_puntos (ProgresoPunto.kt): una fila por usuario y lugar, creada al escanear.
 // El índice único impide sumar dos veces los 10 puntos del mismo lugar (RN-01)
 @Entity
+// BKD-09: al guardar un escaneo nuevo se publica el evento en Kafka
+@EntityListeners(PublicadorEscaneos.class)
 @Table(name = "progreso_puntos",
         uniqueConstraints = @UniqueConstraint(columnNames = {"usuarioId", "puntoId"}),
         indexes = @Index(columnList = "puntoId"))
