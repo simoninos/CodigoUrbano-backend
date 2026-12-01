@@ -18,10 +18,8 @@ x-servicio: &servicio
     # SEG-05: estricto rechaza los escaneos que no firmó la app verificada (Key Attestation); registrar los acepta
     # marcados como sospechosos. La demo usa registrar: el emulador y el APK de debug no pasan la verificación
     INTEGRIDAD_MODO: ${INTEGRIDAD_MODO:-registrar}
-    USUARIOS_URL: http://ms-usuarios:8081
-    CONTENIDO_URL: http://ms-contenido:8082
-    PROGRESO_URL: http://ms-progreso:8083
-    # BKD-08: registro en Eureka
+    # BKD-08: registro en Eureka. Los servicios se buscan ahí entre ellos por su nombre (lb://ms-contenido): no hay
+    # ninguna dirección fija de un servicio a otro
     EUREKA_URL: http://eureka-server:8761/eureka/
     # BKD-09: eventos de escaneo
     KAFKA_HABILITADO: "true"

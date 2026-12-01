@@ -8,7 +8,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 // RN-30: antes de eliminar un punto se le pregunta a ms-progreso si alguien ya lo escaneó.
-// Es la única llamada entre microservicios: cada uno es dueño de sus datos y no lee la base del otro.
+// Cada uno es dueño de sus datos y no lee la base del otro.
 @Component
 public class ProgresoCliente {
 
@@ -18,8 +18,8 @@ public class ProgresoCliente {
 
     private final RestClient cliente;
 
-    public ProgresoCliente(@Value("${triskeledu.progreso.url}") String url) {
-        this.cliente = RestClient.builder().baseUrl(url).build();
+    public ProgresoCliente(ClientePorNombre clientes, @Value("${triskeledu.progreso.url}") String url) {
+        this.cliente = clientes.crear(url);
     }
 
     // Reenvía el token de quien hizo la petición, para que ms-progreso también lo verifique
@@ -31,7 +31,8 @@ public class ProgresoCliente {
                     .retrieve()
                     .body(RespuestaExiste.class);
             return r != null && r.existe();
-        } catch (RestClientException e) {
+        } catch (RestClientException | IllegalStateException e) {
+            // IllegalStateException: Eureka no tiene ninguna instancia de ese servicio
             // EXC-06: si ms-progreso no responde no se elimina nada; es más seguro que borrar a ciegas
             throw new ServicioNoDisponible("No se pudo comprobar si el punto tiene progreso; intenta más tarde");
         }

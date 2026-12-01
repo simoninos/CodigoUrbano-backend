@@ -1,11 +1,9 @@
 package com.cookingplastic.triskeledu.progreso.client;
 
 import com.cookingplastic.triskeledu.progreso.exception.Errores.ServicioNoDisponible;
-import java.time.Duration;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -26,12 +24,8 @@ public class ContenidoCliente {
 
     private final RestClient cliente;
 
-    public ContenidoCliente(@Value("${triskeledu.contenido.url}") String url) {
-        // EXC-06: si ms-contenido no responde en 10 s, se corta
-        var fabrica = new SimpleClientHttpRequestFactory();
-        fabrica.setConnectTimeout(Duration.ofSeconds(10));
-        fabrica.setReadTimeout(Duration.ofSeconds(10));
-        this.cliente = RestClient.builder().baseUrl(url).requestFactory(fabrica).build();
+    public ContenidoCliente(ClientePorNombre clientes, @Value("${triskeledu.contenido.url}") String url) {
+        this.cliente = clientes.crear(url);
     }
 
     // vacío si el punto no existe o el usuario no lo puede ver (RN-15); 503 si ms-contenido está caído
@@ -47,7 +41,8 @@ public class ContenidoCliente {
                 return Optional.empty();
             }
             throw new ServicioNoDisponible("No se pudo consultar el lugar en ms-contenido");
-        } catch (RestClientException e) {
+        } catch (RestClientException | IllegalStateException e) {
+            // IllegalStateException: Eureka no tiene ninguna instancia de ese servicio
             throw new ServicioNoDisponible("ms-contenido no responde: intenta más tarde");
         }
     }

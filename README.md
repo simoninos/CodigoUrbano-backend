@@ -79,8 +79,8 @@ Invoke-RestMethod http://localhost:8090/actuator/health   # status: UP
 | `triskeledu-ms-progreso` | `ms-progreso/Dockerfile` | — |
 | `triskeledu-gateway` | `api-gateway/Dockerfile` | **8090**, en todas las redes (el teléfono entra por aquí) |
 
-Los servicios se registran en Eureka y el gateway los encuentra por su nombre (`lb://ms-contenido`): no conoce sus IP
-ni sus puertos. Desde fuera solo se ve el gateway.
+Los servicios se registran en Eureka y se encuentran por su nombre (`lb://ms-contenido`), tanto el gateway como los
+microservicios entre ellos: nadie conoce la IP ni el puerto de otro. Desde fuera solo se ve el gateway.
 
 **4. Conectar la app.** No se escribe ninguna IP. En la opción **Servidor** de la app: con **Local** encendido usa el
 backend de este computador (emulador, o teléfono por USB con `adb reverse tcp:8090 tcp:8090`); con **Local**
@@ -115,7 +115,7 @@ apaga el contenedor del servicio (`docker compose stop ms-progreso`) y ejecútal
 
 Corre las pruebas de los cinco proyectos dentro de Docker (etapa `pruebas` de cada `Dockerfile`), con Maven 3.9.16
 y Java 21.0.12, así que no hace falta tenerlos instalados. Usan H2 en memoria y no necesitan MySQL ni los servicios
-encendidos. Al final debe decir **"Todas las pruebas pasaron: 118 en los cinco proyectos"**. Si algo falla, muestra
+encendidos. Al final debe decir **"Todas las pruebas pasaron: 124 en los cinco proyectos"**. Si algo falla, muestra
 el servicio y las líneas del error.
 
 Para probar un solo servicio:
@@ -138,8 +138,8 @@ Cada servicio prueba sus reglas de negocio con Mockito y la API completa con Moc
 | eureka-server | 2 (`EurekaServerApplicationTests`: el registro responde, BKD-08) |
 | api-gateway | 6 (`ServicioCaidoFiltroTest`: 503 si un servicio no responde, EXC-06; `DescubrimientoYRutasTest`: `lb://` y `/api/descubrimiento`, BKD-08) |
 | ms-usuarios | 33 (`CuentaServiceTest`, `UsuariosApiTest`, `VerificadorAtestacionTest`) |
-| ms-contenido | 36 (`PuntoServiceTest`, `CapsulaServiceTest`, `ContenidoApiTest`, `VisitasPorPuntoTest`, `VisitasApiTest`) |
-| ms-progreso | 41 (`EscaneoServiceTest`, `ReglasProgresoTest`, `ProgresoApiTest`, `SeguridadEscaneosTest`, `PublicadorEscaneosTest`) |
+| ms-contenido | 38 (`ServiciosPorNombreTest`: llama a ms-progreso por su nombre, BKD-08; `PuntoServiceTest`, `CapsulaServiceTest`, `ContenidoApiTest`, `VisitasPorPuntoTest`, `VisitasApiTest`) |
+| ms-progreso | 45 (`ServiciosPorNombreTest`: llama a ms-contenido y ms-usuarios por su nombre, BKD-08; `EscaneoServiceTest`, `ReglasProgresoTest`, `ProgresoApiTest`, `SeguridadEscaneosTest`, `PublicadorEscaneosTest`) |
 
 ### 2. Prueba del sistema completo
 
@@ -177,8 +177,21 @@ entre ellas, así que no necesita sus IP ni sus puertos y un servicio caído sal
 - `GET http://localhost:8090/api/descubrimiento` responde `{"servicio":"codigourbano-gateway","registro":"eureka","servicios":[…]}`
   con los servicios que Eureka tiene registrados. Con esa respuesta la app reconoce el gateway en la red sin que nadie
   escriba la IP.
-- Sin Eureka (por ejemplo, un servicio desde el IDE) todo funciona igual: el servicio reintenta registrarse y en el
-  gateway se puede fijar una dirección con `USUARIOS_URL`, `CONTENIDO_URL` o `PROGRESO_URL`.
+- Sin Eureka (por ejemplo, un servicio desde el IDE) el servicio reintenta registrarse, y se puede fijar la dirección
+  de otro con `USUARIOS_URL`, `CONTENIDO_URL` o `PROGRESO_URL` (`http://localhost:8082`).
+
+**Los microservicios conversan entre ellos por su nombre.** `ClientePorNombre` agrega el balanceador de Spring Cloud
+(`LoadBalancerInterceptor`) al `RestClient`: con `lb://ms-contenido`, en cada petición le pide a Eureka una instancia de
+ese nombre. `docker-compose.yml` no tiene ninguna dirección fija de un servicio a otro.
+
+| Quién llama | A quién | Para qué | Archivo |
+| --- | --- | --- | --- |
+| ms-progreso | `lb://ms-contenido` | lugar, actividades y código QR del escaneo | `ms-progreso/.../client/ContenidoCliente.java` |
+| ms-progreso | `lb://ms-usuarios` | nombres del ranking y de los comentarios | `ms-progreso/.../client/UsuariosCliente.java` |
+| ms-contenido | `lb://ms-progreso` | si un lugar tiene escaneos antes de borrarlo | `ms-contenido/.../client/ProgresoCliente.java` |
+
+Si el otro servicio está apagado, la petición responde 503 (EXC-06); los nombres quedan vacíos y lo demás sigue. Cuando
+vuelve, se encuentra solo en segundos (la lista de instancias se actualiza cada 5 s).
 
 **Dónde está cada cosa**
 
@@ -186,13 +199,14 @@ entre ellas, así que no necesita sus IP ni sus puertos y un servicio caído sal
 | --- | --- |
 | Servidor Eureka (puerto 8761) | `eureka-server/` (`EurekaServerApplication.java` con `@EnableEurekaServer`, `application.properties`, `Dockerfile`) |
 | Cliente Eureka de cada servicio | dependencia `spring-cloud-starter-netflix-eureka-client` en `api-gateway/pom.xml`, `ms-usuarios/pom.xml`, `ms-contenido/pom.xml` y `ms-progreso/pom.xml`; propiedades `eureka.*` al final de su `src/main/resources/application.properties` |
+| Llamadas entre microservicios por nombre (`lb://…`) | `client/ClientePorNombre.java` en `ms-progreso` y `ms-contenido`; `triskeledu.*.url` en su `application.properties` |
 | Rutas por nombre del gateway (`lb://…`) | `api-gateway/src/main/resources/application.properties` |
 | Descubrimiento para la app | `api-gateway/src/main/java/com/cookingplastic/triskeledu/gateway/DescubrimientoController.java` (`GET /api/descubrimiento`) |
 | Productor Kafka (escaneo aceptado) | `ms-progreso/src/main/java/com/cookingplastic/triskeledu/progreso/evento/PublicadorEscaneos.java`, enganchado en `model/ProgresoPunto.java` con `@EntityListeners` |
 | Consumidor Kafka (visitas por punto) | `ms-contenido/src/main/java/com/cookingplastic/triskeledu/contenido/evento/VisitasPorPunto.java` y `controller/VisitasController.java` (`GET /api/puntos/visitas`) |
 | Configuración Kafka | dependencia `spring-boot-starter-kafka` y propiedades `triskeledu.kafka.*` y `spring.kafka.*` en `ms-progreso` y `ms-contenido` |
 | Contenedores | servicios `eureka-server` y `kafka` en `docker-compose.yml` (variables `EUREKA_URL`, `KAFKA_HABILITADO` y `KAFKA_SERVIDORES`) |
-| Pruebas | `eureka-server/src/test/.../EurekaServerApplicationTests.java`, `api-gateway/src/test/.../DescubrimientoYRutasTest.java`, `ms-progreso/src/test/.../evento/PublicadorEscaneosTest.java`, `ms-contenido/src/test/.../evento/VisitasPorPuntoTest.java` y `controller/VisitasApiTest.java` |
+| Pruebas | `eureka-server/src/test/.../EurekaServerApplicationTests.java`, `api-gateway/src/test/.../DescubrimientoYRutasTest.java`, `client/ServiciosPorNombreTest.java` en `ms-progreso` y `ms-contenido`, `ms-progreso/src/test/.../evento/PublicadorEscaneosTest.java`, `ms-contenido/src/test/.../evento/VisitasPorPuntoTest.java` y `controller/VisitasApiTest.java` |
 
 **Kafka (eventos).** Cuando `ms-progreso` guarda un escaneo nuevo y aceptado, publica un evento en el tópico
 `codigourbano.escaneos` (`PublicadorEscaneos`, con el punto como llave). `ms-contenido` lo escucha
