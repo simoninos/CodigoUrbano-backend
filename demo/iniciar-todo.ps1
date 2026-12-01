@@ -42,4 +42,8 @@ Get-NetIPAddress -AddressFamily IPv4 |
     Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notmatch 'vEthernet|WSL|Loopback' } |
     ForEach-Object { Write-Host ("   {0,-16} {1}" -f $_.IPAddress, $_.InterfaceAlias) }
 Write-Host "   (en el emulador basta con Servidor: Local)"
+# Para que el teléfono llegue por Wi-Fi o por su punto de acceso, el firewall debe dejar entrar al gateway
+if (-not (Get-NetFirewallRule -DisplayName 'CodigoUrbano gateway' -ErrorAction SilentlyContinue)) {
+    Write-Host "`nFalta preparar el firewall para el teléfono (una sola vez): .\demo\preparar-red.ps1" -ForegroundColor Yellow
+}
 Write-Host "`nTodo encendido. Siguiente: .\demo\demo-en-vivo.ps1" -ForegroundColor Green
