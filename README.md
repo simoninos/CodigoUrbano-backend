@@ -204,6 +204,34 @@ también se publican al encender, así que el conteo parte con esas visitas.
   y el escaneo se guarda igual.
 - Para ver los eventos: `docker exec triskeledu-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic codigourbano.escaneos --from-beginning`
 
+## Si la app no encuentra el servidor en la red
+
+Con **Local** apagado, la app busca el gateway en la red del teléfono. Si no lo encuentra aunque el backend esté
+encendido, casi siempre es Windows: una red nueva queda como **Pública**, una regla de Docker Desktop la bloquea
+y no hay permiso de entrada para el puerto del gateway. Se arregla una vez por computador:
+
+```powershell
+.\demo\preparar-red.ps1     # pide permisos de administrador
+```
+
+El script crea la regla `CodigoUrbano gateway` para el puerto del gateway (lo lee de `docker-compose.yml`), desactiva
+las reglas que bloquean a Docker y marca como Privadas las redes conectadas. `iniciar-todo.ps1` avisa si falta.
+
+Otras causas:
+
+- **La red aísla a los equipos.** Si el PC y el teléfono están en el punto de acceso de *otro* celular, o en un
+  Wi-Fi de universidad u oficina, muchas veces no se ven entre sí. Lo seguro es que el **teléfono con la app** comparta
+  su conexión y el PC se conecte a él.
+- **Un antivirus con firewall propio** (Avast, McAfee, Kaspersky, Norton): hay que permitir el puerto ahí también.
+
+Para comprobar desde el teléfono conectado por USB (cambia la IP por la del PC en esa red, `ipconfig`, y el puerto
+por el del gateway en `docker-compose.yml`):
+
+```powershell
+adb shell "toybox nc -z -w 3 IP-DEL-PC PUERTO && echo PUERTO_ABIERTO || echo PUERTO_CERRADO"
+adb logcat -d -s System.out | Select-String DetectorServidor     # lo que revisó la app
+```
+
 ## Token (BKD-05)
 
 `ms-usuarios` firma el token al iniciar sesión; los demás servicios solo lo verifican. Todos comparten la clave
