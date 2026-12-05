@@ -15,7 +15,7 @@ Sus licencias Creative Commons piden nombrar al autor y la licencia; si se modif
 | Museo Chileno de Arte Precolombino | [Palacio_de_la_Real_Aduana,_Santiago_20231109.jpg](https://commons.wikimedia.org/wiki/File:Palacio_de_la_Real_Aduana%2C_Santiago_20231109.jpg) | Carlos yo | CC BY-SA 4.0 |
 | Museo Nacional de Bellas Artes | [Museo Nacional de Bellas Artes, Santiago de Chile..jpg](https://commons.wikimedia.org/wiki/File:Museo_Nacional_de_Bellas_Artes%2C_Santiago_de_Chile..jpg) | SebasGZ | CC BY-SA 3.0 |
 | Museo de la Merced | [Fachada Basílica de la Merced - A740637.jpg](https://commons.wikimedia.org/wiki/File:Fachada_Bas%C3%ADlica_de_la_Merced_-_A740637.jpg) | Rjcastillo | CC BY-SA 4.0 |
-| Padre Alonso de Ovalle | [2017 Santiago de Chile - Fachada edificio calle Dieciocho N° 80 - Barrio Dieciocho.jpg](https://commons.wikimedia.org/wiki/File:2017_Santiago_de_Chile_-_Fachada_edificio_calle_Dieciocho_N%C2%B0_80_-_Barrio_Dieciocho.jpg) | Felipe Restrepo Acosta | CC BY-SA 4.0 |
+| Padre Alonso de Ovalle (Palacio Eguiguren, sede Duoc UC) | [Palacio Eguiguren, Santiago 20210807 36.jpg](https://commons.wikimedia.org/wiki/File:Palacio_Eguiguren%2C_Santiago_20210807_36.jpg) | Carlos Figueroa Rojas | CC BY-SA 4.0 |
 | Palacio Cousiño | [Palacio_Cousino_20171129_fRF01.jpg](https://commons.wikimedia.org/wiki/File:Palacio_Cousino_20171129_fRF01.jpg) | Rodrigo Fernández | CC BY-SA 4.0 |
 | Palacio Matte | [Palacio Matte, Santiago 20230811.jpg](https://commons.wikimedia.org/wiki/File:Palacio_Matte%2C_Santiago_20230811.jpg) | Carlos yo | CC BY-SA 4.0 |
 | Palacio de La Moneda | [Palacio_de_La_Moneda_-_miguelreflex.jpg](https://commons.wikimedia.org/wiki/File:Palacio_de_La_Moneda_-_miguelreflex.jpg) | Miguel hernandez | CC BY-SA 2.0 |
