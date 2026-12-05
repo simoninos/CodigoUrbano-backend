@@ -16,11 +16,14 @@ import com.cookingplastic.triskeledu.contenido.security.FirmaQr;
 import com.cookingplastic.triskeledu.contenido.security.UsuarioActual;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 // LUG-05 y ADM-02 a ADM-09: los puntos de interés y sus reglas (RN-14, RN-15, RN-20, RN-22, RN-27, RN-28, RN-30)
 @Service
@@ -32,13 +35,30 @@ public class PuntoService {
     private final CapsulaRepository capsulas;
     private final ProgresoCliente progreso;
     private final FirmaQr firmaQr;
+    private final ImagenService imagenes;
 
     public PuntoService(PuntoInteresRepository puntos, CapsulaRepository capsulas, ProgresoCliente progreso,
-                        FirmaQr firmaQr) {
+                        FirmaQr firmaQr, ImagenService imagenes) {
         this.puntos = puntos;
         this.capsulas = capsulas;
         this.progreso = progreso;
         this.firmaQr = firmaQr;
+        this.imagenes = imagenes;
+    }
+
+    // ADM-03: la imagen anterior se borra solo si el cambio quedó guardado en la base; si la transacción
+    // falla, el punto sigue apuntando a su imagen y el archivo no se toca
+    private void borrarImagenAlConfirmar(String ruta) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    imagenes.borrar(ruta);
+                }
+            });
+        } else {
+            imagenes.borrar(ruta);
+        }
     }
 
     // SEG-03: el QR firmado (el que se imprime) solo lo reciben el administrador y el creador dueño de la cápsula
@@ -94,6 +114,7 @@ public class PuntoService {
     public PuntoRespuesta actualizar(String id, PuntoSolicitud s, UsuarioActual u) {
         u.exigirAdministrador();
         PuntoInteres p = buscar(id);
+        String imagenAnterior = p.getImagenUri();
         copiar(s, p);
         p.setCodigoQr(codigoQrPara(s.codigoQr(), p));
         p.setCapsula(capsulaParaAsociar(s.capsulaId(), id));
@@ -101,7 +122,11 @@ public class PuntoService {
             p.setActivo(false);
         }
         p.setActualizadoEn(System.currentTimeMillis());
-        return respuesta(puntos.save(p), u);
+        PuntoRespuesta guardado = respuesta(puntos.save(p), u);
+        if (!Objects.equals(imagenAnterior, p.getImagenUri())) {
+            borrarImagenAlConfirmar(imagenAnterior);
+        }
+        return guardado;
     }
 
     // ADM-09 y RN-14: solo se activa un punto completo; desactivar no borra el progreso de nadie
@@ -152,6 +177,7 @@ public class PuntoService {
             throw new ReglaNegocio("Ya hay usuarios con progreso aquí: desactívalo en vez de eliminarlo");
         }
         puntos.delete(p);
+        borrarImagenAlConfirmar(p.getImagenUri());
     }
 
     // RN-14: lo que le falta a un punto para activarse, en el mismo orden que la app (datosFaltantes)

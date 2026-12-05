@@ -59,6 +59,24 @@ public class ImagenService {
         }
     }
 
+    // ADM-03: borra el archivo de una imagen del servidor cuando el punto la cambia o se elimina. Otras imagenUri
+    // (la imagen de prueba de la app, un content:// antiguo) no son archivos de aquí y se ignoran. Si el archivo
+    // no se puede borrar, solo queda ocupando espacio: el punto ya se guardó
+    public void borrar(String ruta) {
+        if (ruta == null || !ruta.startsWith(RUTA)) {
+            return;
+        }
+        String nombre = ruta.substring(RUTA.length());
+        if (!NOMBRE.matcher(nombre).matches()) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(carpeta.resolve(nombre));
+        } catch (IOException e) {
+            // queda el archivo huérfano; no afecta a ningún punto
+        }
+    }
+
     public Imagen leer(String nombre) {
         if (nombre == null || !NOMBRE.matcher(nombre).matches()) {
             throw new NoEncontrado("La imagen no existe");

@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.cookingplastic.triskeledu.contenido.client.ProgresoCliente;
+import com.cookingplastic.triskeledu.contenido.service.ImagenService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +32,9 @@ class ImagenesApiTest {
 
     @Autowired
     MockMvc mvc;
+
+    @Autowired
+    ImagenService imagenes;
 
     @MockitoBean
     ProgresoCliente progreso;
@@ -97,5 +101,19 @@ class ImagenesApiTest {
         mvc.perform(get("/api/puntos/imagenes/00000000-0000-0000-0000-000000000000.webp")).andExpect(status().isNotFound());
         // con "../" codificado: el firewall de Spring Security o el servicio lo rechazan (400 o 404), nunca lo sirven
         mvc.perform(get("/api/puntos/imagenes/..%2Fapplication.properties")).andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void borrar_quitaElArchivo_eIgnoraLoQueNoEsDelServidor() throws Exception {
+        String cuerpo = mvc.perform(multipart("/api/puntos/imagenes").file(archivo(WEBP, "image/webp")).with(como("ADMINISTRADOR")))
+                .andReturn().getResponse().getContentAsString();
+        String ruta = JsonPath.read(cuerpo, "$.ruta");
+
+        imagenes.borrar("android.resource://com.cookingplastic.triskeledu/drawable/punto_placeholder");
+        imagenes.borrar("/api/puntos/imagenes/../application.properties");
+        mvc.perform(get(ruta)).andExpect(status().isOk());
+
+        imagenes.borrar(ruta);
+        mvc.perform(get(ruta)).andExpect(status().isNotFound());
     }
 }
