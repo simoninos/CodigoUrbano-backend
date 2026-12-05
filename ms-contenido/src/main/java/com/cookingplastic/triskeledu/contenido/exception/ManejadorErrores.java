@@ -1,5 +1,6 @@
 package com.cookingplastic.triskeledu.contenido.exception;
 
+import com.cookingplastic.triskeledu.contenido.exception.Errores.DatoInvalido;
 import com.cookingplastic.triskeledu.contenido.exception.Errores.NoEncontrado;
 import com.cookingplastic.triskeledu.contenido.exception.Errores.ReglaNegocio;
 import com.cookingplastic.triskeledu.contenido.exception.Errores.ServicioNoDisponible;
@@ -13,6 +14,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 // Convierte cada error en una respuesta JSON con su código HTTP, para que la app muestre el mensaje (RNF-11)
 @RestControllerAdvice
@@ -34,6 +37,23 @@ public class ManejadorErrores {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<RespuestaError> jsonInvalido(HttpMessageNotReadableException e) {
         return responder(HttpStatus.BAD_REQUEST, "El cuerpo de la petición no es un JSON válido", Map.of());
+    }
+
+    @ExceptionHandler(DatoInvalido.class)
+    ResponseEntity<RespuestaError> datoInvalido(DatoInvalido e) {
+        return responder(HttpStatus.BAD_REQUEST, e.getMessage(), Map.of());
+    }
+
+    // 400: la subida de imagen no trae la parte "archivo"
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    ResponseEntity<RespuestaError> faltaArchivo(MissingServletRequestPartException e) {
+        return responder(HttpStatus.BAD_REQUEST, "Falta la imagen", Map.of());
+    }
+
+    // 413: la imagen supera spring.servlet.multipart.max-file-size
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<RespuestaError> muyGrande(MaxUploadSizeExceededException e) {
+        return responder(HttpStatus.CONTENT_TOO_LARGE, "La imagen pesa más de 5 MB", Map.of());
     }
 
     @ExceptionHandler(NoEncontrado.class)

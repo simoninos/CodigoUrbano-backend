@@ -47,12 +47,14 @@ class PuntoServiceTest {
     CapsulaRepository capsulas;
     @Mock
     ProgresoCliente progreso;
+    @Mock
+    ImagenService imagenes;
 
     PuntoService servicio;
 
     @BeforeEach
     void preparar() {
-        servicio = new PuntoService(puntos, capsulas, progreso, FIRMA);
+        servicio = new PuntoService(puntos, capsulas, progreso, FIRMA, imagenes);
     }
 
     @Test
@@ -167,6 +169,43 @@ class PuntoServiceTest {
         servicio.eliminar("p1", ADMIN, "token");
 
         verify(puntos).delete(p);
+        verify(imagenes).borrar("android.resource://imagen");
+    }
+
+    // ---------- ADM-03: la imagen anterior no queda ocupando espacio en el servidor ----------
+
+    @Test
+    void cambiarLaImagen_borraLaAnterior() {
+        PuntoInteres p = punto("001", null, false);
+        p.setImagenUri("/api/puntos/imagenes/vieja.webp");
+        when(puntos.findById("001")).thenReturn(Optional.of(p));
+        when(puntos.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        servicio.actualizar("001", solicitud(null, null), ADMIN);
+
+        assertThat(p.getImagenUri()).isEqualTo("android.resource://imagen");
+        verify(imagenes).borrar("/api/puntos/imagenes/vieja.webp");
+    }
+
+    @Test
+    void editarSinCambiarLaImagen_noBorraNada() {
+        PuntoInteres p = punto("001", null, false);
+        when(puntos.findById("001")).thenReturn(Optional.of(p));
+        when(puntos.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        servicio.actualizar("001", solicitud(null, null), ADMIN);
+
+        verify(imagenes, never()).borrar(any());
+    }
+
+    @Test
+    void siElPuntoNoSePuedeEliminar_suImagenNoSeBorra() {
+        PuntoInteres p = punto("p1", null, false);
+        when(puntos.findById("p1")).thenReturn(Optional.of(p));
+        when(progreso.tieneEscaneos("p1", "token")).thenReturn(true);
+
+        assertThatThrownBy(() -> servicio.eliminar("p1", ADMIN, "token")).isInstanceOf(ReglaNegocio.class);
+        verify(imagenes, never()).borrar(any());
     }
 
     // ---------- datos de prueba ----------
