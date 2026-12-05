@@ -26,6 +26,13 @@ public final class Errores {
         }
     }
 
+    // 400: un dato que no se puede validar con @Valid (por ejemplo, un archivo que no es imagen)
+    public static class DatoInvalido extends RuntimeException {
+        public DatoInvalido(String mensaje) {
+            super(mensaje);
+        }
+    }
+
     // 503: EXC-06, otro microservicio no respondió
     public static class ServicioNoDisponible extends RuntimeException {
         public ServicioNoDisponible(String mensaje) {

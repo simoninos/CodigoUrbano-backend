@@ -115,6 +115,10 @@ services:
     environment:
       <<: *entorno
       DB_URL: jdbc:mysql://mysql:3306/triskeledu_contenido?createDatabaseIfNotExist=true&serverTimezone=UTC
+      # ADM-03: las imágenes de los puntos quedan en un volumen; sobreviven a reconstruir el contenedor
+      IMAGENES_CARPETA: /datos/imagenes
+    volumes:
+      - imagenes-puntos:/datos/imagenes
     healthcheck:
       <<: *salud
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8082 && printf \"GET /actuator/health HTTP/1.0\r\n\r\n\" >&3 && grep -q UP <&3'"]
@@ -158,3 +162,4 @@ services:
 
 volumes:
   datos-mysql:
+  imagenes-puntos:
